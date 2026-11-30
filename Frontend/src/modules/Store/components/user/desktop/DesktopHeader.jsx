@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Link, useLocation, useNavigate } from "react-router-dom"
-import { ChevronDown, ChevronRight, Heart, MapPin, Menu, Search, ShoppingBag, User, X, Zap } from "lucide-react"
+import { ChevronDown, ChevronRight, Heart, MapPin, Search, ShoppingBag, User, X, Zap } from "lucide-react"
 import { useDeliveryLocation } from "@store/context/DeliveryLocationContext"
 import { useCart } from "@store/context/CartContext"
 import { useStoreMode } from "@store/context/StoreModeContext"
@@ -14,30 +14,19 @@ import { useQuickCartPanel } from "./quick/QuickCartPanel"
 import SearchSuggestions, { useSearchSuggestions, useSuggestionKeyboard } from "./SearchSuggestions"
 
 /**
- * Desktop (lg+) storefront header in the customer app's look (the phone's
- * MobileHeader, laid out wide): a cream band (#F1E4D6 → #F8F1EA) with ink
- * text — logo, "Deliver to", a white rounded search pill with the category
- * picker and a rotating hint, the dark Shop/Quick pill offering the other
- * store, account, orders, wishlist and bag — then a white category bar whose
- * current category carries a brown underline.
+ * Desktop (lg+) storefront header, laid out like Myntra: one white bar with
+ * the logo, uppercase categories with hover panels, a flat search box, the
+ * Shop/Quick switch and icon actions over small labels.
  */
 
 // The light-background logo (the footer uses it too); the business logo is
 // uploaded for dark backgrounds, so it is not used on the cream band.
 const BRAND_LOGO_ON_LIGHT = "/brand/logo-on-light.png"
 
-// Soft circles behind the band, as on the phone (_TopBackdrop).
-const BACKDROP_CIRCLES = [
-  { top: -60, right: 120, size: 200, color: "rgba(239,229,218,0.6)" },
-  { top: -40, right: -30, size: 150, color: "rgba(230,218,207,0.45)" },
-  { top: -50, left: -40, size: 170, color: "rgba(243,231,219,0.55)" },
-  { top: 20, left: "38%", size: 120, color: "rgba(236,224,211,0.35)" },
-]
-
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-brown"
 
-// An item on the cream band: ink text, a faint pill on hover.
-const navItem = `rounded-xl px-2.5 py-1 text-app-ink transition-colors hover:bg-black/[0.045] ${focusRing}`
+// A header action (location, profile, wishlist, bag): icon over a small label.
+const actionItem = `flex min-w-[58px] flex-col items-center justify-center gap-1 px-2 text-app-ink transition-colors hover:text-app-brown ${focusRing}`
 
 const isSignedIn = () => {
   try {
@@ -93,23 +82,16 @@ function AccountMenu({ firstName, signedIn, storePath }) {
         to={signedIn ? "/profile" : "/auth/login"}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`${navItem} flex h-full items-center gap-2 leading-tight`}
+        aria-label={signedIn ? "Your account" : "Sign in"}
+        className={`${actionItem} h-full`}
       >
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white bg-white/70 shadow-[0_2px_4px_rgba(25,20,17,0.08)]">
-          <User className="h-[18px] w-[18px]" strokeWidth={1.9} aria-hidden="true" />
-        </span>
-        <span className="hidden flex-col xl:flex">
-          <span className="text-[11px] text-[#6E6862]">Hello, {signedIn ? firstName || "there" : "sign in"}</span>
-          <span className="flex items-center gap-0.5 text-[13.5px] font-bold">
-            Account <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-          </span>
-        </span>
-        <span className="sr-only xl:hidden">{signedIn ? "Your account" : "Sign in"}</span>
+        <User className="h-[21px] w-[21px]" strokeWidth={1.8} aria-hidden="true" />
+        <span className="text-[11.5px] font-bold leading-none">{signedIn ? firstName || "Profile" : "Sign in"}</span>
       </Link>
       {open ? (
         <div
           role="menu"
-          className="absolute right-0 top-full z-50 mt-1 w-60 rounded-2xl border border-app-line bg-white p-2 text-app-ink shadow-[0_12px_32px_rgba(25,20,17,0.14)]"
+          className="absolute right-0 top-full z-50 w-60 rounded-b-2xl border border-app-line bg-white p-2 text-app-ink shadow-[0_12px_32px_rgba(25,20,17,0.14)]"
         >
           <p className="px-3 pb-2 pt-1 text-[12px] text-app-muted">
             {signedIn ? `Hello, ${firstName || "there"}` : "Sign in to see orders, coins and your wallet."}
@@ -250,25 +232,25 @@ export function CategoryDrawer({ open, onClose, tree, storePath, brandName }) {
   )
 }
 
-/** A round header icon (wishlist, bag) with an optional brown count badge and label. */
+/** A header action in Myntra's style: the icon over a small bold label, with an optional count badge. */
 function IconLink({ to, label, icon: Icon, badge = 0, caption, onClick, asButton = false, ...rest }) {
   const body = (
     <>
-      <span className="relative flex h-9 w-9 items-center justify-center">
-        <Icon className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
+      <span className="relative flex h-6 items-center justify-center">
+        <Icon className="h-[21px] w-[21px]" strokeWidth={1.8} aria-hidden="true" />
         {badge > 0 ? (
           <span
             key={badge}
-            className="wh-pop absolute -right-0.5 top-0 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-app-brown-badge px-1 text-[10px] font-bold leading-none text-white"
+            className="wh-pop absolute -right-2.5 -top-1.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#E8772E] px-1 text-[10px] font-bold leading-none text-white"
           >
             {countLabel(badge)}
           </span>
         ) : null}
       </span>
-      {caption ? <span className="hidden text-[13.5px] font-bold xl:inline">{caption}</span> : null}
+      {caption ? <span className="text-[11.5px] font-bold leading-none">{caption}</span> : null}
     </>
   )
-  const className = `${navItem} relative flex shrink-0 items-center gap-1 px-1.5`
+  const className = `${actionItem} relative`
   return asButton ? (
     <button type="button" onClick={onClick} aria-label={label} className={className} {...rest}>
       {body}
@@ -280,8 +262,118 @@ function IconLink({ to, label, icon: Icon, badge = 0, caption, onClick, asButton
   )
 }
 
+const menuRow = "block rounded-lg px-3 py-2 text-[13.5px] text-app-ink transition-colors hover:bg-app-tint hover:text-app-brown"
+
+// Bold uppercase category links with an orange bar that grows in on hover.
+const navLink = `relative flex h-full items-center whitespace-nowrap px-3.5 text-[13px] font-bold uppercase tracking-[0.06em] text-app-ink transition-colors hover:text-app-brown after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:origin-left after:scale-x-0 after:rounded-full after:bg-[#E8772E] after:transition-transform after:duration-200 hover:after:scale-x-100 ${focusRing}`
+
+/** How many main categories sit in the bar; the rest go under More. */
+const NAV_COUNT = 6
+
 /**
- * Desktop (lg+) storefront header: the cream band + category bar, sticky.
+ * One main category in the nav. Hovering (or focusing) one with subcategories
+ * opens a wide panel under the header listing them, as on Myntra.
+ */
+function NavCategory({ cat, to, current, open, onOpen, onClose, storePath }) {
+  const hasPanel = cat.children?.length > 0
+  return (
+    <li className="flex h-full" onMouseEnter={() => onOpen(hasPanel ? cat.id : null)} onMouseLeave={onClose}>
+      <Link
+        to={to}
+        aria-current={current ? "page" : undefined}
+        aria-haspopup={hasPanel ? "true" : undefined}
+        aria-expanded={hasPanel ? open : undefined}
+        onFocus={() => onOpen(hasPanel ? cat.id : null)}
+        className={`${navLink} ${current || open ? "text-app-brown after:scale-x-100" : ""}`}
+      >
+        {cat.name}
+      </Link>
+      {hasPanel && open ? (
+        <div
+          role="region"
+          aria-label={`${cat.name} categories`}
+          className="absolute inset-x-0 top-full z-50 border-t border-app-line bg-white shadow-[0_18px_40px_rgba(25,20,17,0.12)]"
+        >
+          <div className="mx-auto flex max-w-[1400px] gap-10 px-10 py-7">
+            <div className="min-w-[220px]">
+              <p className="mb-3 text-[13px] font-bold uppercase tracking-[0.08em] text-[#E8772E]">{cat.name}</p>
+              <ul className="grid grid-flow-col grid-rows-[repeat(8,auto)] gap-x-12 gap-y-2.5">
+                {cat.children.map((s) => (
+                  <li key={s.id}>
+                    <Link
+                      to={storePath(`/category/${s.slug}`)}
+                      onClick={onClose}
+                      className={`text-[14px] text-app-ink/80 transition-colors hover:font-semibold hover:text-app-ink ${focusRing}`}
+                    >
+                      {s.name}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                to={to}
+                onClick={onClose}
+                className={`mt-5 inline-flex items-center gap-1 text-[13px] font-bold text-app-brown hover:underline ${focusRing}`}
+              >
+                View all {cat.name} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+            {cat.image ? (
+              <Link to={to} onClick={onClose} tabIndex={-1} className="ml-auto block w-[200px] shrink-0 overflow-hidden rounded-2xl">
+                <img src={cat.image} alt="" loading="lazy" className="aspect-[4/5] w-full object-cover transition-transform duration-300 hover:scale-105" />
+              </Link>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+/** "More": the main categories that do not fit, plus All categories, selling and help. */
+function MoreMenu({ cats, open, onOpen, onClose, storePath, brandName }) {
+  return (
+    <li className="relative flex h-full" onMouseEnter={() => onOpen("__more")} onMouseLeave={onClose}>
+      <button
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => (open ? onClose() : onOpen("__more"))}
+        onFocus={() => onOpen("__more")}
+        className={`${navLink} gap-0.5 ${open ? "text-app-brown after:scale-x-100" : ""}`}
+      >
+        More <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
+      {open ? (
+        <div
+          role="menu"
+          className="absolute left-0 top-full z-50 w-60 rounded-b-2xl border border-t-0 border-app-line bg-white p-2 shadow-[0_18px_40px_rgba(25,20,17,0.12)]"
+        >
+          {cats.map((c) => (
+            <Link key={c.id} role="menuitem" to={storePath(`/category/${c.slug}`)} onClick={onClose} className={menuRow}>
+              {c.name}
+            </Link>
+          ))}
+          {cats.length ? <div className="my-1 border-t border-app-line" /> : null}
+          <Link role="menuitem" to={storePath("/categories")} onClick={onClose} className={`${menuRow} font-semibold`}>
+            All categories
+          </Link>
+          <Link role="menuitem" to="/seller/signup" onClick={onClose} className={menuRow}>
+            Sell on {brandName}
+          </Link>
+          <Link role="menuitem" to="/support" onClick={onClose} className={menuRow}>
+            Help &amp; support
+          </Link>
+        </div>
+      ) : null}
+    </li>
+  )
+}
+
+/**
+ * Desktop (lg+) storefront header, laid out like Myntra's: one white bar with
+ * the logo, bold uppercase categories (hover for subcategories), a flat search
+ * box, the Shop/Quick switch and icon actions with small labels. Sticky.
  */
 export default function DesktopHeader({ desktopOnly = false }) {
   const navigate = useNavigate()
@@ -292,21 +384,34 @@ export default function DesktopHeader({ desktopOnly = false }) {
   const { userProfile } = useProfile()
   const { openLocationSelector } = useLocationSelector()
   const { brandName } = useBusinessSettings()
-  const { categories, roots, tree } = usePublicCategories(zoneId)
+  const { categories, tree } = usePublicCategories(zoneId)
   const quickCart = useQuickCartPanel()
-  const [drawerOpen, setDrawerOpen] = useState(false)
   const [q, setQ] = useState("")
-  const [cat, setCat] = useState("")
   const [logoFailed, setLogoFailed] = useState(false)
+  const [openNav, setOpenNav] = useState(null)
+  const navTimer = useRef(null)
 
   // Keep the box in sync with the search page's ?q=.
   useEffect(() => {
     if (location.pathname.endsWith("/search")) {
-      const params = new URLSearchParams(location.search)
-      setQ(params.get("q") || "")
-      setCat(params.get("cat") || "")
+      setQ(new URLSearchParams(location.search).get("q") || "")
     }
   }, [location.pathname, location.search])
+
+  // A page change closes any open panel.
+  useEffect(() => setOpenNav(null), [location.pathname])
+  useEffect(() => () => clearTimeout(navTimer.current), [])
+
+  // Hover intent: open at once, close a moment after the pointer leaves so it
+  // can travel from the link into the panel.
+  const openPanel = (id) => {
+    clearTimeout(navTimer.current)
+    setOpenNav(id)
+  }
+  const closePanel = () => {
+    clearTimeout(navTimer.current)
+    navTimer.current = setTimeout(() => setOpenNav(null), 140)
+  }
 
   // The hint cycles through real subcategory names, as on the phone.
   const hintWords = useMemo(() => {
@@ -314,37 +419,35 @@ export default function DesktopHeader({ desktopOnly = false }) {
     return (names.length ? names : ["t-shirts", "jeans", "kurtas"]).slice(0, 8)
   }, [categories])
 
+  // Main categories, without repeated names (the admin list can hold two "Jackets").
+  const mainCats = useMemo(() => {
+    const seen = new Set()
+    return tree.filter((c) => {
+      const key = c.name.trim().toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [tree])
+  const navCats = mainCats.slice(0, NAV_COUNT)
+  const moreCats = mainCats.slice(NAV_COUNT)
+
   const signedIn = isSignedIn()
   const firstName = String(userProfile?.name || userProfile?.fullName || "").trim().split(/\s+/)[0]
   const cartCount = getCartCount()
   const area = effectiveLocation?.area?.trim() || effectiveLocation?.city || ""
   const pin = locationPincode(effectiveLocation)
-  const place = [area || displayAddressText || "", pin].filter(Boolean).join(" ")
+  const place = area || displayAddressText || pin || ""
 
-  const goToSearch = (term) => {
-    const params = new URLSearchParams({ q: term })
-    if (cat) params.set("cat", cat)
-    navigate(`${storePath("/search")}?${params.toString()}`)
-  }
+  const goToSearch = (term) => navigate(`${storePath("/search")}?${new URLSearchParams({ q: term }).toString()}`)
 
   const submitSearch = (e) => {
     e.preventDefault()
     const term = q.trim()
-    if (!term && cat) {
-      const c = roots.find((r) => r.id === cat)
-      if (c) return navigate(storePath(`/category/${c.slug}`))
-    }
-    if (!term) return undefined
-    goToSearch(term)
-    return undefined
+    if (term) goToSearch(term)
   }
 
-  const suggestions = useSearchSuggestions({
-    term: q,
-    categories,
-    fulfilmentMode,
-    zoneId,
-  })
+  const suggestions = useSearchSuggestions({ term: q, categories, fulfilmentMode, zoneId })
 
   const pickSuggestion = (item) => {
     if (item.type === "product") {
@@ -360,190 +463,160 @@ export default function DesktopHeader({ desktopOnly = false }) {
     goToSearch(item.label)
   }
 
-  const search = useSuggestionKeyboard({
-    items: suggestions,
-    onPick: pickSuggestion,
-    onSubmit: submitSearch,
-  })
+  const search = useSuggestionKeyboard({ items: suggestions, onPick: pickSuggestion, onSubmit: submitSearch })
 
-  const topCats = roots.slice(0, 7)
   const currentPath = location.pathname.replace(/\/+$/, "")
-  const isCurrent = (to) => {
-    const [path, query = ""] = to.split("?")
-    return currentPath === path.replace(/\/+$/, "") && (!query || location.search.replace(/^\?/, "") === query)
-  }
-
+  const isCurrent = (to) => currentPath === to.replace(/\/+$/, "")
   const cartLabel = `Bag, ${cartCount} item${cartCount === 1 ? "" : "s"}`
-
-  // Category bar links: ink text, brown underline on hover and on the current page.
-  const subnavLink = (on) =>
-    `relative flex h-full items-center whitespace-nowrap px-3 text-[13.5px] transition-colors after:absolute after:inset-x-3 after:bottom-0 after:h-[2.5px] after:rounded-full after:bg-app-brown after:transition-opacity hover:text-app-brown hover:after:opacity-100 ${focusRing} ${
-      on ? "font-semibold text-app-brown after:opacity-100" : "font-medium text-app-ink after:opacity-0"
-    }`
-
-  const extraLinks = [
-    { label: `Sell on ${brandName}`, to: "/seller/signup" },
-    { label: "Help", to: "/help" },
-  ]
 
   return (
     // desktopOnly: on phones MobileHeader / QuickMobileHeader take over.
-    <header className={`wh-desktop sticky top-0 z-50 font-app text-app-ink ${desktopOnly ? "hidden lg:block" : ""}`}>
-      {/* The cream band */}
-      <div className="relative bg-[linear-gradient(180deg,#F1E4D6_0%,#F8F1EA_100%)]">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {BACKDROP_CIRCLES.map(({ size, color, ...pos }, i) => (
-            <span key={i} className="absolute rounded-full" style={{ ...pos, width: size, height: size, backgroundColor: color }} />
-          ))}
+    <header
+      className={`wh-desktop sticky top-0 z-50 border-b border-app-line bg-white font-app text-app-ink shadow-[0_4px_14px_rgba(25,20,17,0.05)] ${desktopOnly ? "hidden lg:block" : ""}`}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") setOpenNav(null)
+      }}
+    >
+      <div className="mx-auto flex h-[76px] max-w-[1400px] items-center gap-4 px-6 xl:gap-6">
+        <Link
+          to={storePath("/")}
+          onClick={() => clearHomeScrollState()}
+          className={`flex shrink-0 items-center rounded-lg ${focusRing}`}
+          aria-label={`${brandName} home`}
+        >
+          {logoFailed ? (
+            <span className="font-app-display text-[24px] font-bold text-app-brown">{brandName}</span>
+          ) : (
+            <img
+              src={BRAND_LOGO_ON_LIGHT}
+              alt={brandName}
+              className="h-[48px] w-auto max-w-[140px] object-contain"
+              onError={() => setLogoFailed(true)}
+            />
+          )}
+        </Link>
+
+        {/* Categories. Not positioned, so each panel spans the whole header. */}
+        <nav aria-label="Categories" className="h-full min-w-0">
+          <ul className="flex h-full items-stretch">
+            {navCats.map((c) => {
+              const to = storePath(`/category/${c.slug}`)
+              return (
+                <NavCategory
+                  key={c.id}
+                  cat={c}
+                  to={to}
+                  current={isCurrent(to)}
+                  open={openNav === c.id}
+                  onOpen={openPanel}
+                  onClose={closePanel}
+                  storePath={storePath}
+                />
+              )
+            })}
+            <MoreMenu
+              cats={moreCats}
+              open={openNav === "__more"}
+              onOpen={openPanel}
+              onClose={closePanel}
+              storePath={storePath}
+              brandName={brandName}
+            />
+          </ul>
+        </nav>
+
+        <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative ml-auto min-w-[180px] max-w-[440px] flex-1">
+          <div className="flex h-[42px] w-full items-center rounded-lg border border-transparent bg-[#F5F2EF] transition-colors focus-within:border-app-line focus-within:bg-white">
+            <Search className="ml-3.5 h-[18px] w-[18px] shrink-0 text-app-muted" aria-hidden="true" />
+            <div className="relative h-full min-w-0 flex-1">
+              <label className="sr-only" htmlFor="wh-search-q">
+                Search {brandName}
+              </label>
+              <input
+                id="wh-search-q"
+                type="search"
+                value={q}
+                onChange={(e) => {
+                  setQ(e.target.value)
+                  search.setOpen(true)
+                }}
+                onFocus={() => search.setOpen(true)}
+                onKeyDown={search.handleKeyDown}
+                autoComplete="off"
+                role="combobox"
+                aria-expanded={search.open && suggestions.length > 0}
+                aria-controls="wh-search-suggestions"
+                aria-autocomplete="list"
+                className="h-full w-full bg-transparent px-3 text-[13.5px] text-app-ink focus:outline-none"
+              />
+              {q ? null : (
+                <RotatingSearchHint
+                  words={hintWords}
+                  className="pointer-events-none absolute inset-x-3 top-1/2 -translate-y-1/2 [&_span]:text-[13px]!"
+                />
+              )}
+            </div>
+          </div>
+          {search.open && (
+            <SearchSuggestions
+              listId="wh-search-suggestions"
+              items={suggestions}
+              activeIndex={search.activeIndex}
+              onPick={(item) => {
+                search.setOpen(false)
+                pickSuggestion(item)
+              }}
+              onHover={search.setActiveIndex}
+            />
+          )}
+        </form>
+
+        {/* Shop | Quick: two segments, the active store in brown. */}
+        <div role="group" aria-label="Choose store" className="flex shrink-0 items-center rounded-full bg-[#F5F2EF] p-[3px] text-[12px] font-bold">
+          <button
+            type="button"
+            onClick={() => {
+              if (isQuick) setCommerceMode("standard")
+            }}
+            aria-pressed={!isQuick}
+            aria-label={isQuick ? "Switch to Shop" : "Shop (current store)"}
+            className={`flex items-center rounded-full px-3 py-1.5 transition-colors ${
+              !isQuick ? "bg-app-brown text-white shadow-sm" : "text-app-muted hover:text-app-brown"
+            } ${focusRing}`}
+          >
+            Shop
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!isQuick) setCommerceMode("quick")
+            }}
+            aria-pressed={isQuick}
+            aria-label={isQuick ? "Quick (current store)" : "Switch to Quick delivery"}
+            className={`flex items-center gap-1 rounded-full px-3 py-1.5 transition-colors ${
+              isQuick ? "bg-app-brown text-white shadow-sm" : "text-app-muted hover:text-app-brown"
+            } ${focusRing}`}
+          >
+            <Zap className="h-3.5 w-3.5 text-[#E8772E]" fill="currentColor" aria-hidden="true" />
+            Quick
+          </button>
         </div>
 
-        <div className="relative mx-auto flex h-[72px] max-w-[1400px] items-center gap-2 px-6 xl:gap-3">
-          <Link
-            to={storePath("/")}
-            onClick={() => clearHomeScrollState()}
-            className={`flex shrink-0 items-center rounded-lg ${focusRing}`}
-            aria-label={`${brandName} home`}
-          >
-            {logoFailed ? (
-              <span className="font-app-display text-[26px] font-bold text-app-brown">{brandName}</span>
-            ) : (
-              <img
-                src={BRAND_LOGO_ON_LIGHT}
-                alt={brandName}
-                className="h-[50px] w-auto max-w-[150px] object-contain"
-                onError={() => setLogoFailed(true)}
-              />
-            )}
-          </Link>
-
+        <div className="flex h-full shrink-0 items-stretch">
           <button
             type="button"
             onClick={openLocationSelector}
+            title={place ? `Deliver to ${place}` : "Set delivery location"}
             aria-label={`Deliver to ${place || "your location"}. Change delivery location`}
-            className={`${navItem} flex min-w-0 max-w-[200px] shrink-0 items-center gap-1.5 text-left`}
+            className={`${actionItem} max-w-[96px]`}
           >
-            <MapPin className="h-5 w-5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-            <span className="flex min-w-0 flex-col leading-tight">
-              <span className="text-[11px] text-[#6E6862]">Deliver to</span>
-              <span className="flex items-center gap-0.5 text-[13.5px] font-bold">
-                <span className="truncate">{place || "Set delivery location"}</span>
-                <ChevronDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-              </span>
-            </span>
+            <MapPin className="h-[21px] w-[21px] shrink-0" strokeWidth={1.8} aria-hidden="true" />
+            <span className="max-w-full truncate text-[11.5px] font-bold leading-none">{place || "Location"}</span>
           </button>
-
-          <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative mx-1 min-w-0 flex-1 xl:mx-3">
-            <div className="flex h-[44px] w-full items-center overflow-hidden rounded-full bg-white shadow-[0_2px_10px_rgba(0,0,0,0.05)] ring-1 ring-app-line/70 focus-within:ring-2 focus-within:ring-app-champagne">
-              <label className="sr-only" htmlFor="wh-search-cat">
-                Search in
-              </label>
-              <select
-                id="wh-search-cat"
-                value={cat}
-                onChange={(e) => setCat(e.target.value)}
-                className="h-full max-w-[150px] shrink-0 cursor-pointer border-r border-app-line bg-app-alt pl-4 pr-2 text-[12.5px] font-medium text-app-ink hover:bg-app-tint focus:outline-none focus-visible:bg-app-tint"
-              >
-                <option value="">All Categories</option>
-                {roots.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
-                ))}
-              </select>
-              <Search className="ml-3 h-[19px] w-[19px] shrink-0 text-app-muted" aria-hidden="true" />
-              <div className="relative h-full min-w-0 flex-1">
-                <label className="sr-only" htmlFor="wh-search-q">
-                  Search {brandName}
-                </label>
-                <input
-                  id="wh-search-q"
-                  type="search"
-                  value={q}
-                  onChange={(e) => {
-                    setQ(e.target.value)
-                    search.setOpen(true)
-                  }}
-                  onFocus={() => search.setOpen(true)}
-                  onKeyDown={search.handleKeyDown}
-                  autoComplete="off"
-                  role="combobox"
-                  aria-expanded={search.open && suggestions.length > 0}
-                  aria-controls="wh-search-suggestions"
-                  aria-autocomplete="list"
-                  className="h-full w-full bg-transparent px-2.5 text-[14px] text-app-ink focus:outline-none"
-                />
-                {q ? null : (
-                  <RotatingSearchHint
-                    words={hintWords}
-                    className="pointer-events-none absolute inset-x-2.5 top-1/2 -translate-y-1/2 [&_span]:text-[13.5px]!"
-                  />
-                )}
-              </div>
-              <button
-                type="submit"
-                aria-label="Search"
-                className="mr-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-app-brown text-white transition-colors hover:bg-app-brown-deep focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-app-champagne"
-              >
-                <Search className="h-[18px] w-[18px]" aria-hidden="true" />
-              </button>
-            </div>
-            {search.open && (
-              <SearchSuggestions
-                listId="wh-search-suggestions"
-                items={suggestions}
-                activeIndex={search.activeIndex}
-                onPick={(item) => {
-                  search.setOpen(false)
-                  pickSuggestion(item)
-                }}
-                onHover={search.setActiveIndex}
-              />
-            )}
-          </form>
-
-          {/* Shop | Quick: two segments, the active store in brown. */}
-          <div
-            role="group"
-            aria-label="Choose store"
-            className="flex shrink-0 items-center rounded-full border border-app-line bg-white p-[3px] text-[12.5px] font-bold shadow-[0_1px_2px_rgba(0,0,0,0.06)]"
-          >
-            <button
-              type="button"
-              onClick={() => {
-                if (isQuick) setCommerceMode("standard")
-              }}
-              aria-pressed={!isQuick}
-              aria-label={isQuick ? "Switch to Shop" : "Shop (current store)"}
-              className={`flex items-center rounded-full px-3.5 py-1.5 transition-colors ${
-                !isQuick ? "bg-app-brown text-white" : "text-app-muted hover:bg-app-cream hover:text-app-brown"
-              } ${focusRing}`}
-            >
-              Shop
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                if (!isQuick) setCommerceMode("quick")
-              }}
-              aria-pressed={isQuick}
-              aria-label={isQuick ? "Quick (current store)" : "Switch to Quick delivery"}
-              className={`flex items-center gap-1 rounded-full px-3.5 py-1.5 transition-colors ${
-                isQuick ? "bg-app-brown text-white" : "text-app-muted hover:bg-app-cream hover:text-app-brown"
-              } ${focusRing}`}
-            >
-              <Zap className="h-3.5 w-3.5 text-app-champagne" fill="currentColor" aria-hidden="true" />
-              Quick
-            </button>
-          </div>
 
           <AccountMenu firstName={firstName} signedIn={signedIn} storePath={storePath} />
 
-          <Link to="/orders" className={`${navItem} hidden shrink-0 flex-col justify-center leading-tight xl:flex`}>
-            <span className="text-[11px] text-[#6E6862]">Returns</span>
-            <span className="text-[13.5px] font-bold">&amp; Orders</span>
-          </Link>
-
-          <IconLink to={storePath("/wishlist")} label="Wishlist" icon={Heart} />
+          <IconLink to={storePath("/wishlist")} label="Wishlist" icon={Heart} caption="Wishlist" />
 
           {/* On /quick the bag opens the slide-in panel; Shop still links to /cart. */}
           {isQuick && quickCart.enabled ? (
@@ -562,44 +635,6 @@ export default function DesktopHeader({ desktopOnly = false }) {
           )}
         </div>
       </div>
-
-      {/* Category bar */}
-      <nav aria-label="Categories" className="border-y border-app-line bg-white/95 shadow-[0_2px_8px_rgba(25,20,17,0.04)] backdrop-blur">
-        <div className="mx-auto flex h-[44px] max-w-[1400px] items-center gap-1 overflow-x-auto px-6 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button
-            type="button"
-            onClick={() => setDrawerOpen(true)}
-            aria-haspopup="dialog"
-            aria-expanded={drawerOpen}
-            className={`mr-2 flex h-[30px] shrink-0 items-center gap-1.5 rounded-full bg-app-brown px-3.5 text-[13px] font-bold text-white transition-colors hover:bg-app-brown-deep ${focusRing}`}
-          >
-            <Menu className="h-4 w-4" aria-hidden="true" /> All
-          </button>
-          {topCats.map((c) => {
-            const to = storePath(`/category/${c.slug}`)
-            const on = isCurrent(to)
-            return (
-              <Link key={c.id} to={to} aria-current={on ? "page" : undefined} className={subnavLink(on)}>
-                {c.name}
-              </Link>
-            )
-          })}
-          <span aria-hidden="true" className="mx-2 h-4 w-px shrink-0 bg-app-line" />
-          {extraLinks.map(({ label, to, onClick }) =>
-            onClick ? (
-              <button key={label} type="button" onClick={onClick} className={subnavLink(false)}>
-                {label}
-              </button>
-            ) : (
-              <Link key={label} to={to} aria-current={isCurrent(to) ? "page" : undefined} className={subnavLink(isCurrent(to))}>
-                {label}
-              </Link>
-            ),
-          )}
-        </div>
-      </nav>
-
-      <CategoryDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} tree={tree} storePath={storePath} brandName={brandName} />
     </header>
   )
 }

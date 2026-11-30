@@ -73,7 +73,16 @@ function CategoryCircles({ categories = [], groups }) {
     // when they sell something here.
     const named = categories.filter((c) => c?.name)
     const stocked = named.filter((c) => c.parentId && (groups.get(String(c.id))?.items.length || 0) > 0)
-    return [...named.filter((c) => !c.parentId), ...stocked].slice(0, 24)
+    // One circle per name: the admin list can hold the same category twice.
+    const seen = new Set()
+    return [...named.filter((c) => !c.parentId), ...stocked]
+      .filter((c) => {
+        const key = c.name.trim().toLowerCase()
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      .slice(0, 24)
   }, [categories, groups])
 
   useEffect(() => {
@@ -98,7 +107,7 @@ function CategoryCircles({ categories = [], groups }) {
       type="button"
       onClick={() => scroll(dir)}
       aria-label={dir < 0 ? "Scroll categories left" : "Scroll categories right"}
-      className={`absolute top-[26px] z-10 flex h-9 w-9 items-center justify-center rounded-full border border-app-line bg-white text-app-brown shadow-[0_2px_8px_rgba(25,20,17,0.12)] transition hover:bg-app-tint ${focusRing} ${
+      className={`absolute top-[30px] z-10 flex h-9 w-9 items-center justify-center rounded-full border border-app-line bg-white text-app-brown shadow-[0_2px_8px_rgba(25,20,17,0.12)] transition hover:bg-app-tint ${focusRing} ${
         dir < 0 ? "-left-2" : "-right-2"
       } ${hidden ? "pointer-events-none opacity-0" : "opacity-100"}`}
       tabIndex={hidden ? -1 : undefined}
@@ -108,8 +117,10 @@ function CategoryCircles({ categories = [], groups }) {
     </button>
   )
 
-  const circle =
-    "flex h-[68px] w-[68px] items-center justify-center overflow-hidden rounded-full shadow-[0_2px_6px_rgba(25,20,17,0.10)] transition-transform group-hover:scale-105"
+  // A gradient ring around each photo, lifting a little on hover.
+  const ring =
+    "rounded-full bg-[linear-gradient(135deg,#F6B26B_0%,#E8772E_45%,#7B4B2A_100%)] p-[2.5px] transition-transform duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_8px_18px_rgba(232,119,46,0.25)]"
+  const circle = "flex h-[78px] w-[78px] items-center justify-center overflow-hidden rounded-full border-[3px] border-white"
 
   return (
     <nav aria-label="Shop by category" className="relative">
@@ -120,11 +131,13 @@ function CategoryCircles({ categories = [], groups }) {
           edges.start && edges.end ? "justify-center" : ""
         }`}
       >
-        <Link to={storePath("/categories")} className={`group flex w-[92px] shrink-0 flex-col items-center rounded-xl py-1 ${focusRing}`}>
-          <span className={`${circle} border-2 border-[#F0D5BE] bg-app-ink`}>
-            <LayoutGrid className="h-6 w-6 text-white" fill="currentColor" aria-hidden="true" />
+        <Link to={storePath("/categories")} className={`group flex w-[100px] shrink-0 flex-col items-center rounded-xl py-1.5 ${focusRing}`}>
+          <span className={ring}>
+            <span className={`${circle} bg-app-brown`}>
+              <LayoutGrid className="h-7 w-7 text-white" fill="currentColor" aria-hidden="true" />
+            </span>
           </span>
-          <span className="mt-1.5 max-w-[92px] truncate rounded-full bg-[#F6D8B6] px-2.5 py-0.5 text-[12px] font-bold leading-tight">All</span>
+          <span className="mt-2 max-w-[100px] truncate px-1 text-[12.5px] font-bold leading-tight text-app-ink group-hover:text-app-brown">All</span>
         </Link>
         {items.map((c) => {
           const image = categoryImage(c) || groups.get(String(c.id))?.cover || ""
@@ -132,9 +145,10 @@ function CategoryCircles({ categories = [], groups }) {
             <Link
               key={c.id}
               to={storePath(`/category/${categorySlugOf(c)}`)}
-              className={`group flex w-[92px] shrink-0 flex-col items-center rounded-xl py-1 ${focusRing}`}
+              className={`group flex w-[100px] shrink-0 flex-col items-center rounded-xl py-1.5 ${focusRing}`}
             >
-              <span className={`${circle} border-2 border-white bg-app-alt`}>
+              <span className={ring}>
+              <span className={`${circle} bg-app-alt`}>
                 {image ? (
                   <img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
                 ) : (
@@ -143,7 +157,8 @@ function CategoryCircles({ categories = [], groups }) {
                   </span>
                 )}
               </span>
-              <span className="mt-1.5 max-w-[92px] truncate px-1 text-[12px] font-medium leading-tight text-app-ink group-hover:text-app-brown">
+              </span>
+              <span className="mt-2 max-w-[100px] truncate px-1 text-[12.5px] font-semibold leading-tight text-app-ink group-hover:text-app-brown">
                 {c.name}
               </span>
             </Link>
