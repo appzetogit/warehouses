@@ -78,6 +78,13 @@ const businessSettingsSchema = new mongoose.Schema(
             linkedin: { type: String, default: '', trim: true },
             whatsapp: { type: String, default: '', trim: true }
         },
+        /**
+         * Lines in the storefront's scrolling service strip under the home
+         * banner ("Cash on Delivery available ★ Delivered in 2–4 days").
+         * Empty means automatic: the delivery time and cash on delivery,
+         * worked out from the settings above.
+         */
+        serviceStripMessages: { type: [{ type: String, trim: true }], default: [] },
         /** Days after delivery a customer may ask to return a courier-shipped order. */
         returnWindowDays: { type: Number, default: 7, min: 0, max: 90 },
         /**

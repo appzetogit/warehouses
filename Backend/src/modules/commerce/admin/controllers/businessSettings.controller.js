@@ -85,6 +85,19 @@ export const parseStandardDeliveryDays = (input) => {
     return { days: { min, max } };
 };
 
+/**
+ * Validates the service strip lines: up to 8, each 1-60 characters. Blank
+ * lines are dropped; an empty list means "automatic".
+ */
+export const parseServiceStripMessages = (input) => {
+    if (input === undefined) return { messages: undefined };
+    if (!Array.isArray(input)) return { error: 'Service strip messages must be a list' };
+    const messages = input.map((m) => String(m ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    if (messages.length > 8) return { error: 'Service strip can have at most 8 messages' };
+    if (messages.some((m) => m.length > 60)) return { error: 'Each service strip message can be at most 60 characters' };
+    return { messages };
+};
+
 const POWER_SCANNING_DEFAULT = {
     user: { themeColor: '#FA0272', fontFamily: 'Poppins' },
     seller: { themeColor: '#2563EB', fontFamily: 'Poppins' },
@@ -442,7 +455,8 @@ export async function updateBusinessSettings(req, res, next) {
         const data = req.body.data ? JSON.parse(req.body.data) : {};
         const {
             companyName, email, phoneCountryCode, phoneNumber, address, state, pincode, region,
-            googleMapsApiKey, firebase, firebaseServiceAccount, socialLinks, standardDeliveryDays
+            googleMapsApiKey, firebase, firebaseServiceAccount, socialLinks, standardDeliveryDays,
+            serviceStripMessages
         } = data;
 
         const social = parseSocialLinks(socialLinks);
@@ -452,6 +466,10 @@ export async function updateBusinessSettings(req, res, next) {
         const deliveryDays = parseStandardDeliveryDays(standardDeliveryDays);
         if (deliveryDays.error) {
             return res.status(400).json({ success: false, message: deliveryDays.error });
+        }
+        const strip = parseServiceStripMessages(serviceStripMessages);
+        if (strip.error) {
+            return res.status(400).json({ success: false, message: strip.error });
         }
 
         // Validation
@@ -497,6 +515,7 @@ export async function updateBusinessSettings(req, res, next) {
             }
         }
         if (deliveryDays.days) settings.standardDeliveryDays = deliveryDays.days;
+        if (strip.messages) settings.serviceStripMessages = strip.messages;
         // Sent empty on purpose means "remove the key", which has to be
         // possible: a leaked key needs revoking here as well as in Google.
         if (googleMapsApiKey !== undefined) {

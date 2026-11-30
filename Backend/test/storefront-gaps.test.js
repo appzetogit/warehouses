@@ -135,6 +135,27 @@ test('delivery-estimate: falls back to the 2-4 day default, then to the admin se
     assert.deepEqual([set.minDays, set.maxDays], [3, 6]);
 });
 
+test('business-settings: service strip messages are saved, served publicly and validated', async () => {
+    const save = (serviceStripMessages) => call('PATCH', '/admin/business-settings', {
+        as: adminToken, body: { data: JSON.stringify({ ...settingsBase, serviceStripMessages }) },
+    });
+    assert.equal((await save(['x'.repeat(61)])).status, 400);
+    assert.equal((await save(Array.from({ length: 9 }, (_, i) => `m${i}`))).status, 400);
+    assert.equal((await save('not a list')).status, 400);
+
+    ok(await save(['  Free shipping   above ₹499 ', '', 'Easy 7-day returns']), 'save strip');
+    const pub = ok(await call('GET', '/settings/business'), 'public settings');
+    assert.deepEqual(pub.serviceStripMessages, ['Free shipping above ₹499', 'Easy 7-day returns']);
+
+    // A save that leaves the field out keeps it; an empty list goes back to automatic.
+    ok(await call('PATCH', '/admin/business-settings', {
+        as: adminToken, body: { data: JSON.stringify(settingsBase) },
+    }), 'save without strip');
+    assert.equal(ok(await call('GET', '/settings/business'), 'public').serviceStripMessages.length, 2);
+    ok(await save([]), 'clear strip');
+    assert.deepEqual(ok(await call('GET', '/settings/business'), 'public').serviceStripMessages, []);
+});
+
 test('delivery-estimate: a configured courier answers per pincode, cached; outage falls back', async () => {
     const { setShippingProvider } = await import('../src/modules/commerce/delivery/services/shipping/index.js');
     const { MockShippingProvider } = await import('../src/modules/commerce/delivery/services/shipping/mockShipping.provider.js');

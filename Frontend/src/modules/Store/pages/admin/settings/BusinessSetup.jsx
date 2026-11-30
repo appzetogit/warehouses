@@ -5,6 +5,10 @@ import { adminAPI } from "@store/api";
 import { setCachedSettings, updateFavicon, updateTitle } from "@store/utils/businessSettings";
 import PaymentSwitchesCard from "./PaymentSwitchesCard";
 import ShiprocketSettingsCard from "./ShiprocketSettingsCard";
+
+// Same limits as the server (parseServiceStripMessages).
+const STRIP_MAX_MESSAGES = 8;
+const STRIP_MAX_LENGTH = 60;
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -65,6 +69,7 @@ export default function BusinessSetup() {
     region: "",
     googleMapsApiKey: "",
     standardDeliveryDays: { min: 2, max: 4 },
+    serviceStripMessages: [],
     socialLinks: { ...EMPTY_SOCIAL_LINKS },
     firebase: {
       apiKey: "",
@@ -111,6 +116,9 @@ export default function BusinessSetup() {
             min: Number(settings.standardDeliveryDays?.min) || 2,
             max: Number(settings.standardDeliveryDays?.max) || 4,
           },
+          serviceStripMessages: Array.isArray(settings.serviceStripMessages)
+            ? settings.serviceStripMessages.map((m) => String(m || ""))
+            : [],
           socialLinks: Object.fromEntries(
             SOCIAL_LINK_FIELDS.map(({ key }) => [key, settings.socialLinks?.[key] || ""])
           ),
@@ -178,6 +186,10 @@ export default function BusinessSetup() {
     }));
   };
 
+  const setStripMessages = (update) => {
+    setFormData((prev) => ({ ...prev, serviceStripMessages: update(prev.serviceStripMessages) }));
+  };
+
   const handleFirebaseChange = (field, value) => {
     setFormData((prev) => ({
       ...prev,
@@ -235,6 +247,13 @@ export default function BusinessSetup() {
         toast.error("Standard delivery days must be 1–30, with min no more than max");
         return;
       }
+      const stripMessages = formData.serviceStripMessages
+        .map((m) => String(m || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean);
+      if (stripMessages.length > STRIP_MAX_MESSAGES || stripMessages.some((m) => m.length > STRIP_MAX_LENGTH)) {
+        toast.error(`Service strip: up to ${STRIP_MAX_MESSAGES} messages, ${STRIP_MAX_LENGTH} characters each`);
+        return;
+      }
 
       setSaving(true);
 
@@ -251,6 +270,7 @@ export default function BusinessSetup() {
         // Trimmed, and sent even when empty so clearing the field revokes it.
         googleMapsApiKey: formData.googleMapsApiKey.trim(),
         standardDeliveryDays: { min: minDays, max: maxDays },
+        serviceStripMessages: stripMessages,
         socialLinks: Object.fromEntries(
           SOCIAL_LINK_FIELDS.map(({ key }) => [key, String(formData.socialLinks[key] || "").trim()])
         ),
@@ -558,6 +578,51 @@ export default function BusinessSetup() {
                     />
                   </div>
                 ))}
+              </div>
+            </div>
+
+            {/* The scrolling strip under the home banner. */}
+            <div className="mb-4 border border-slate-200 rounded-lg p-4">
+              <h3 className="text-xs font-bold text-slate-800 mb-1">Home page service strip</h3>
+              <p className="mb-3 text-[11px] text-slate-500">
+                The scrolling line under the home page banner, e.g. &quot;Free shipping above ₹499&quot;. Each message is
+                followed by a ★. Leave the list empty to show the automatic ones (delivery time, and Cash on Delivery
+                when it is on).
+              </p>
+              <div className="space-y-2 max-w-xl">
+                {formData.serviceStripMessages.map((message, i) => (
+                  <div key={i} className="flex items-center gap-2">
+                    <input
+                      aria-label={`Service strip message ${i + 1}`}
+                      type="text"
+                      value={message}
+                      maxLength={STRIP_MAX_LENGTH}
+                      placeholder="e.g. Free shipping above ₹499"
+                      onChange={(e) => {
+                        const value = e.target.value;
+                        setStripMessages((list) => list.map((m, j) => (j === i ? value : m)));
+                      }}
+                      className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`Remove message ${i + 1}`}
+                      onClick={() => setStripMessages((list) => list.filter((_, j) => j !== i))}
+                      className="shrink-0 rounded-lg border border-slate-300 p-2 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+                {formData.serviceStripMessages.length < STRIP_MAX_MESSAGES ? (
+                  <button
+                    type="button"
+                    onClick={() => setStripMessages((list) => [...list, ""])}
+                    className="rounded-lg border border-dashed border-slate-300 px-3 py-2 text-xs font-semibold text-slate-600 hover:border-blue-500 hover:text-blue-600"
+                  >
+                    + Add message
+                  </button>
+                ) : null}
               </div>
             </div>
 

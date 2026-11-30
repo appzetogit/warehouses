@@ -23,8 +23,14 @@ function useServiceItems() {
   const eta = useQuickEta()
   const estimate = useShopDeliveryEstimate({ enabled: !isQuick })
   const s = business.settings
+  // Messages the admin typed (Business Setup → Home page service strip) win;
+  // none means the automatic ones below.
+  const custom = Array.isArray(s?.serviceStripMessages)
+    ? [...new Set(s.serviceStripMessages.map((m) => String(m || "").trim()).filter(Boolean))]
+    : []
   const configured = s?.standardDeliveryDays
   const courier = daysText(configured?.min, configured?.max) || daysText(estimate?.minDays, estimate?.maxDays)
+  if (custom.length) return custom
   return [
     isQuick ? `Delivered in ${eta} minutes` : courier ? `Delivered in ${courier}` : "",
     s?.payments?.cashOnDelivery === true ? "Cash on Delivery available" : "",
