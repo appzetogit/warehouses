@@ -10,16 +10,14 @@ import { usePublicCategories } from "../desktop/useDesktopShell"
 import RotatingSearchHint from "./RotatingSearchHint"
 
 /**
- * The phone header, styled after the customer app's Shop home
- * (warehouse_user shop_home_screen.dart: _Header, _TopBackdrop, _TopCircles,
- * _StickySearch): cream backdrop, "Deliver to" place with the Shop/Quick
- * switch, search with bell / wishlist / bag, and on a home page a row of
- * round category photos. Past ~90px of scroll the big header has gone and a
- * compact search bar slides in at the top.
+ * The phone header, in the desktop header's Myntra-style look: a white bar
+ * with the logo (a back arrow on inner pages), the Shop/Quick switch, bell,
+ * wishlist and bag; a slim "Deliver to" strip; a flat search box; and on a
+ * home page a row of round category photos with a gradient ring. Past ~90px
+ * of scroll the big header has gone and a compact search bar slides in.
  *
- * The old menu drawer only listed categories, which the Categories tab and the
- * circles already reach, so the header no longer has a menu or logo.
- * Inner pages draw their own top bar (MobileTopBar) instead.
+ * Categories are reached through the circles and the Categories tab, so there
+ * is no menu drawer. Inner pages draw their own top bar (MobileTopBar).
  */
 
 const SpeechRecognition =
@@ -34,14 +32,9 @@ const slugify = (name) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
 
-// Soft circles behind the header (_TopBackdrop), partly off-screen.
-const BACKDROP_CIRCLES = [
-  { top: -45, right: -35, size: 180, color: "rgba(239,229,218,0.6)" },
-  { top: -25, right: -20, size: 130, color: "rgba(230,218,207,0.4)" },
-  { top: -35, left: -40, size: 140, color: "rgba(243,231,219,0.5)" },
-  { top: 55, right: -45, size: 150, color: "rgba(236,224,211,0.35)" },
-  { top: 95, left: -35, size: 130, color: "rgba(242,230,218,0.45)" },
-]
+// Category photos: a gradient ring (as on the desktop home) around a white-edged circle.
+const ring = "shrink-0 rounded-full bg-[linear-gradient(135deg,#F6B26B_0%,#E8772E_45%,#7B4B2A_100%)] p-[2px]"
+const circle = "flex h-[52px] w-[52px] items-center justify-center overflow-hidden rounded-full border-2 border-white"
 
 const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-brown"
 
@@ -81,6 +74,7 @@ export default function MobileHeader() {
   const [q, setQ] = useState("")
   const [listening, setListening] = useState(false)
   const [compact, setCompact] = useState(false)
+  const [logoFailed, setLogoFailed] = useState(false)
 
   const place = effectiveLocation?.area || effectiveLocation?.city || ""
 
@@ -90,11 +84,17 @@ export default function MobileHeader() {
     return (names.length ? names : ["t-shirts", "jeans", "kurtas"]).slice(0, 8)
   }, [categories])
 
-  // As in the app: the top-level categories first, then every sub-category.
-  const circles = useMemo(
-    () => [...categories.filter((c) => !c.parentId), ...categories.filter((c) => c.parentId)],
-    [categories],
-  )
+  // As in the app: the top-level categories first, then every sub-category,
+  // once per name (the admin list can hold the same category twice).
+  const circles = useMemo(() => {
+    const seen = new Set()
+    return [...categories.filter((c) => !c.parentId), ...categories.filter((c) => c.parentId)].filter((c) => {
+      const key = c.name.trim().toLowerCase()
+      if (seen.has(key)) return false
+      seen.add(key)
+      return true
+    })
+  }, [categories])
 
   // The big header scrolls away; past STICKY_AFTER the compact bar takes over.
   useEffect(() => {
@@ -160,67 +160,91 @@ export default function MobileHeader() {
     </button>
   ) : null
 
-  const pill = "flex h-[38px] w-full items-center gap-1.5 rounded-[30px] bg-white px-2.5 shadow-[0_2px_10px_rgba(0,0,0,0.05)]"
-  const toQuick = !isQuick
+  // The flat grey search box, as on the desktop header.
+  const pill =
+    "flex h-[42px] w-full items-center gap-2 rounded-lg border border-transparent bg-[#F5F2EF] px-3 transition-colors"
+  const cartLabel = `Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`
+  const segment = (on) =>
+    `flex items-center gap-[3px] rounded-full px-2.5 py-[5px] transition-colors ${on ? "bg-app-brown text-white shadow-sm" : "text-app-muted"} ${focusRing}`
 
   return (
     <>
-      <header className="relative z-50 w-full bg-[linear-gradient(180deg,#F1E4D6_0%,#F8F1EA_50%,#F8F1EA_100%)] pb-1 pt-2 font-app text-app-ink lg:hidden">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {BACKDROP_CIRCLES.map(({ size, color, ...pos }, i) => (
-            <span
-              key={i}
-              className="absolute rounded-full"
-              style={{ ...pos, width: size, height: size, backgroundColor: color }}
-            />
-          ))}
-        </div>
-
-        <div className="relative">
-          {/* Deliver to … + Shop/Quick switch */}
-          <div className="flex items-center gap-1.5 px-3.5 pt-0.5">
-            {isHome ? null : (
-              <button
-                type="button"
-                onClick={() => navigate(-1)}
-                aria-label="Back"
-                className={`-ml-1.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-black/5 ${focusRing}`}
-              >
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
-            )}
-            <MapPin className="h-5 w-5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+      <header className="relative z-50 w-full border-b border-app-line bg-white font-app text-app-ink lg:hidden">
+        {/* Logo (or back) on the left; Shop/Quick, bell, wishlist and bag on the right */}
+        <div className="flex h-[56px] items-center gap-1 pl-2 pr-1.5">
+          {isHome ? null : (
             <button
               type="button"
-              onClick={openLocationSelector}
-              aria-label={`Deliver to ${place || "your location"}. Change delivery location`}
-              className={`flex min-w-0 flex-1 items-center gap-0.5 rounded-md text-left ${focusRing}`}
+              onClick={() => navigate(-1)}
+              aria-label="Back"
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full active:bg-black/5 ${focusRing}`}
             >
-              <span className="flex min-w-0 flex-col leading-tight">
-                <span className="text-[11px] text-[#6E6862]">Deliver to</span>
-                <span className="truncate text-[13.5px] font-bold">{place || "Set delivery location"}</span>
-              </span>
-              <ChevronDown className="h-[18px] w-[18px] shrink-0 self-end" aria-hidden="true" />
+              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
+          <Link to={storePath("/")} aria-label="Home" className={`flex shrink-0 items-center rounded-md px-1 ${focusRing}`}>
+            {logoFailed ? (
+              <span className="font-app-display text-[19px] font-bold text-app-brown">The Warehousess</span>
+            ) : (
+              <img
+                src="/brand/logo-on-light.png"
+                alt="The Warehousess"
+                className="h-[38px] w-auto max-w-[96px] object-contain"
+                onError={() => setLogoFailed(true)}
+              />
+            )}
+          </Link>
+          <div className="flex-1" />
+          <div role="group" aria-label="Choose store" className="flex shrink-0 items-center rounded-full bg-[#F5F2EF] p-[2px] text-[11px] font-bold">
+            <button
+              type="button"
+              onClick={() => {
+                if (isQuick) setCommerceMode("standard")
+              }}
+              aria-pressed={!isQuick}
+              aria-label={isQuick ? "Switch to Shop" : "Shop (current store)"}
+              className={segment(!isQuick)}
+            >
+              Shop
             </button>
             <button
               type="button"
-              onClick={() => setCommerceMode(toQuick ? "quick" : "standard")}
-              aria-label={toQuick ? "Switch to Quick delivery" : "Switch to Shop"}
-              className={`flex shrink-0 items-center gap-[3px] rounded-full bg-app-ink px-2.5 py-[5px] text-[11.5px] font-bold text-white shadow-[0_2px_4px_rgba(0,0,0,0.15)] active:scale-95 ${focusRing}`}
+              onClick={() => {
+                if (!isQuick) setCommerceMode("quick")
+              }}
+              aria-pressed={isQuick}
+              aria-label={isQuick ? "Quick (current store)" : "Switch to Quick delivery"}
+              className={segment(isQuick)}
             >
-              {toQuick ? (
-                <Zap className="h-3.5 w-3.5" fill="currentColor" aria-hidden="true" />
-              ) : (
-                <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-              )}
-              {toQuick ? "Quick" : "Shop"}
+              <Zap className="h-3 w-3 text-[#E8772E]" fill="currentColor" aria-hidden="true" />
+              Quick
             </button>
           </div>
+          <HeaderIcon to="/notifications" label="Notifications" icon={Bell} />
+          <HeaderIcon to={storePath("/wishlist")} label="Wishlist" icon={Heart} />
+          <HeaderIcon to={storePath("/cart")} label={cartLabel} icon={ShoppingBag} badge={cartCount} />
+        </div>
 
-          {/* Search + bell, wishlist, bag */}
-          <div className="mt-2 flex items-center gap-1 px-3">
-            <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative min-w-0 flex-1">
-              <div className={`${pill} focus-within:ring-2 focus-within:ring-app-champagne`}>
+        {/* Deliver to …: a slim tinted strip, as on Myntra */}
+        <button
+          type="button"
+          onClick={openLocationSelector}
+          aria-label={`Deliver to ${place || "your location"}. Change delivery location`}
+          className={`flex h-[34px] w-full items-center gap-1.5 bg-[#FBF5EF] px-3.5 text-left ${focusRing}`}
+        >
+          <MapPin className="h-4 w-4 shrink-0 text-app-brown" strokeWidth={2.2} aria-hidden="true" />
+          <span className="min-w-0 flex-1 truncate text-[12.5px]">
+            <span className="text-app-muted">Deliver to </span>
+            <span className="font-bold">{place || "Set delivery location"}</span>
+          </span>
+          <ChevronDown className="h-4 w-4 shrink-0 text-app-muted" aria-hidden="true" />
+        </button>
+
+        <div className="relative">
+          {/* Search */}
+          <div className="px-3 pb-2 pt-2.5">
+            <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative min-w-0">
+              <div className={`${pill} focus-within:border-app-line focus-within:bg-white`}>
                 <Search className="h-[19px] w-[19px] shrink-0 text-app-muted" aria-hidden="true" />
                 <div className="relative min-w-0 flex-1">
                   <label htmlFor="wh-mobile-search" className="sr-only">
@@ -263,52 +287,43 @@ export default function MobileHeader() {
                 />
               ) : null}
             </form>
-            <HeaderIcon to="/notifications" label="Notifications" icon={Bell} />
-            <HeaderIcon to={storePath("/wishlist")} label="Wishlist" icon={Heart} />
-            <HeaderIcon
-              to={storePath("/cart")}
-              label={`Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`}
-              icon={ShoppingBag}
-              badge={cartCount}
-            />
           </div>
 
-          {/* Round category photos: "All", then the categories */}
+          {/* Round category photos with the desktop's gradient ring: "All", then the categories */}
           {isHome ? (
             <nav
               aria-label="Categories"
-              className="mt-2 flex h-[72px] items-start overflow-x-auto px-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+              className="flex items-start gap-0.5 overflow-x-auto px-2 pb-2.5 pt-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
               <Link
-                to={storePath("/")}
-                aria-current="page"
-                className={`flex w-[62px] shrink-0 flex-col items-center rounded-lg ${focusRing}`}
+                to={storePath("/categories")}
+                className={`group flex w-[66px] shrink-0 flex-col items-center rounded-lg ${focusRing}`}
               >
-                <span className="flex h-[46px] w-[46px] items-center justify-center rounded-full border-2 border-[#F0D5BE] bg-app-ink shadow-[0_2px_4px_rgba(25,20,17,0.08)]">
-                  <LayoutGrid className="h-[18px] w-[18px] text-white" fill="currentColor" aria-hidden="true" />
+                <span className={ring}>
+                  <span className={`${circle} bg-app-brown`}>
+                    <LayoutGrid className="h-5 w-5 text-white" fill="currentColor" aria-hidden="true" />
+                  </span>
                 </span>
-                <span className="mt-1 max-w-[62px] truncate rounded-full bg-[#F6D8B6] px-[7px] py-0.5 text-[10.5px] font-bold leading-tight">
-                  All
-                </span>
+                <span className="mt-1 max-w-[66px] truncate px-1 text-[11px] font-bold leading-tight">All</span>
               </Link>
               {circles.map((c) => (
                 <Link
                   key={c.id}
                   to={storePath(`/category/${slugify(c.name)}`)}
-                  className={`flex w-[62px] shrink-0 flex-col items-center rounded-lg active:scale-95 ${focusRing}`}
+                  className={`group flex w-[66px] shrink-0 flex-col items-center rounded-lg active:scale-95 ${focusRing}`}
                 >
-                  <span className="flex h-[46px] w-[46px] items-center justify-center overflow-hidden rounded-full border border-white bg-app-alt shadow-[0_2px_4px_rgba(25,20,17,0.08)]">
-                    {c.image ? (
-                      <img src={c.image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="text-[15px] font-semibold text-app-muted" aria-hidden="true">
-                        {c.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                  <span className={ring}>
+                    <span className={`${circle} bg-app-alt`}>
+                      {c.image ? (
+                        <img src={c.image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
+                      ) : (
+                        <span className="text-[15px] font-semibold text-app-muted" aria-hidden="true">
+                          {c.name.charAt(0).toUpperCase()}
+                        </span>
+                      )}
+                    </span>
                   </span>
-                  <span className="mt-1 max-w-[62px] truncate px-[7px] py-0.5 text-[10.5px] font-medium leading-tight">
-                    {c.name}
-                  </span>
+                  <span className="mt-1 max-w-[66px] truncate px-1 text-[11px] font-semibold leading-tight">{c.name}</span>
                 </Link>
               ))}
             </nav>
@@ -319,7 +334,7 @@ export default function MobileHeader() {
       {/* Compact search, pinned once the big header has scrolled away (_StickySearch) */}
       <div
         aria-hidden={!compact}
-        className={`fixed inset-x-0 top-0 z-50 flex items-center gap-1 bg-app-cream pb-2 pl-3 pr-2 pt-[calc(6px+env(safe-area-inset-top))] font-app text-app-ink shadow-[0_2px_8px_rgba(0,0,0,0.08)] transition-[transform,opacity,visibility] duration-200 ease-out motion-reduce:transition-none lg:hidden ${
+        className={`fixed inset-x-0 top-0 z-50 flex items-center gap-1 border-b border-app-line bg-white pb-2 pl-3 pr-2 pt-[calc(8px+env(safe-area-inset-top))] font-app text-app-ink shadow-[0_4px_14px_rgba(25,20,17,0.06)] transition-[transform,opacity,visibility] duration-200 ease-out motion-reduce:transition-none lg:hidden ${
           compact ? "visible translate-y-0 opacity-100" : "invisible pointer-events-none -translate-y-full opacity-0"
         }`}
       >
@@ -336,12 +351,7 @@ export default function MobileHeader() {
           {micButton}
         </div>
         <HeaderIcon to={storePath("/wishlist")} label="Wishlist" icon={Heart} />
-        <HeaderIcon
-          to={storePath("/cart")}
-          label={`Cart, ${cartCount} item${cartCount === 1 ? "" : "s"}`}
-          icon={ShoppingBag}
-          badge={cartCount}
-        />
+        <HeaderIcon to={storePath("/cart")} label={cartLabel} icon={ShoppingBag} badge={cartCount} />
       </div>
     </>
   )
