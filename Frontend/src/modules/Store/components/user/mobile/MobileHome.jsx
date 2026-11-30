@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react"
-import { Link } from "react-router-dom"
-import { ChevronRight } from "lucide-react"
 import { catalogAPI, sellerAPI } from "@/services/api"
 import { useDeliveryLocation } from "@store/context/DeliveryLocationContext"
 import { useStoreMode } from "@store/context/StoreModeContext"
 import { categorySlugOf, slugifyCategory } from "@store/utils/categorySlug"
-import { mediaUrl } from "../desktop/desktopCart"
 import { useBusinessSettings, usePublicCategories } from "../desktop/useDesktopShell"
 import { useQuickLayout } from "../quick-mobile/QuickLayoutContext"
 import { CampaignBanner, FeaturedRail } from "../quick-mobile/QuickFeed"
@@ -15,6 +12,7 @@ import ShopPlanSection from "../home/ShopPlanSection"
 import { AccessoriseIt, DealsOnRepeat, FindYourFit } from "../home/ShopFitSections"
 import ShopHero from "../home/ShopHero"
 import ServiceMarquee from "../home/ServiceMarquee"
+import { CategoryGrid, FastFashionBar, PromiseStrip } from "../home/HomeHighlights"
 import { CollectionCards, CuratedEdits, TopCategories, WardrobeCollections } from "../home/ShopCategorySections"
 import AppProductRail from "../home/AppProductRail"
 import ShopStoresRail from "../home/ShopStoresRail"
@@ -35,36 +33,6 @@ import { groupByCategory, productOff } from "../home/homeCatalogue"
  * public categories, the catalogue and the stores selling it — and hides when
  * there is nothing real to show.
  */
-
-/** Quick's category row: main categories first, then their children. */
-function CategoryRow({ categories = [] }) {
-  const { storePath } = useStoreMode()
-  if (!categories.length) return null
-  return (
-    <section aria-label="Shop by category" className="font-app">
-      <div className="mb-3 flex items-center justify-between gap-3 px-4">
-        <h2 className="text-[18px] font-bold text-app-ink">Shop by Category</h2>
-        <Link to={storePath("/categories")} className="flex items-center gap-0.5 text-[12.5px] font-semibold text-app-brown-badge">
-          View All <ChevronRight className="h-4 w-4" aria-hidden="true" />
-        </Link>
-      </div>
-      <div className="flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {categories.map((c) => (
-          <Link key={c.id} to={storePath(`/category/${categorySlugOf(c)}`)} className="w-[72px] shrink-0 text-center active:scale-95">
-            <span className="block aspect-square overflow-hidden rounded-2xl bg-app-alt">
-              {c.image ? (
-                <img src={mediaUrl(c.image)} alt="" loading="lazy" className="h-full w-full object-cover" />
-              ) : (
-                <span className="flex h-full items-center justify-center text-[20px] font-black text-app-brown">{c.name.slice(0, 1)}</span>
-              )}
-            </span>
-            <span className="mt-1 block truncate text-[11px] font-semibold text-app-ink">{c.name}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
-  )
-}
 
 const shimmer = "animate-pulse bg-app-line"
 
@@ -129,14 +97,6 @@ export default function MobileHome({ heroBanners = [], products = [], loading = 
   // What each public category sells here (its subcategories' products count for a parent).
   const groups = useMemo(() => groupByCategory(categories, products), [categories, products])
 
-  // Quick's category row: top-level categories first, then their children.
-  const categoryRow = useMemo(() => {
-    const withName = categories.filter((c) => c?.name)
-    const parents = withName.filter((c) => !c.parentId)
-    const children = withName.filter((c) => c.parentId)
-    return [...parents, ...children].slice(0, 14)
-  }, [categories])
-
   const deals = useMemo(
     () =>
       products
@@ -179,15 +139,22 @@ export default function MobileHome({ heroBanners = [], products = [], loading = 
   return (
     <div className="bg-app-cream font-app lg:hidden">
       <div className="space-y-7 pb-7 pt-1.5">
-        <ShopHero banners={heroBanners} loading={loading} />
+        <PromiseStrip />
+        <div className="-mt-5!">
+          <ShopHero banners={heroBanners} loading={loading} />
+        </div>
         <div className={heroBanners.length || loading ? "-mt-6!" : ""}>
           <ServiceMarquee storeCount={featuredStores.length} />
+        </div>
+
+        <div className="space-y-4">
+          <CategoryGrid categories={categories} groups={groups} />
+          <FastFashionBar />
         </div>
 
         {isQuick ? (
           <>
             <OfferBannerStrip />
-            <CategoryRow categories={categoryRow} />
             <FeaturedRail items={layout.featured} />
           </>
         ) : (

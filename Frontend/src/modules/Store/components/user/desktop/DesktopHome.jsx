@@ -1,6 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react"
-import { Link } from "react-router-dom"
-import { ChevronLeft, ChevronRight, LayoutGrid } from "lucide-react"
+import { useEffect, useMemo, useState } from "react"
 import { catalogAPI, searchAPI, orderAPI, sellerAPI } from "@store/api"
 import { useDeliveryLocation } from "@store/context/DeliveryLocationContext"
 import { useStoreMode } from "@store/context/StoreModeContext"
@@ -12,12 +10,13 @@ import ShopPlanSection from "../home/ShopPlanSection"
 import { AccessoriseIt, DealsOnRepeat, FindYourFit } from "../home/ShopFitSections"
 import ShopHero from "../home/ShopHero"
 import ServiceMarquee from "../home/ServiceMarquee"
+import { CategoryGrid, FastFashionBar, PromiseStrip } from "../home/HomeHighlights"
 import { CollectionCards, CuratedEdits, TopCategories, WardrobeCollections } from "../home/ShopCategorySections"
 import AppProductRail from "../home/AppProductRail"
 import ShopStoresRail from "../home/ShopStoresRail"
 import MoreToExplore from "../home/MoreToExplore"
 import useHomeFeatured from "../home/useHomeFeatured"
-import { categoryImage, groupByCategory, productOff } from "../home/homeCatalogue"
+import { groupByCategory, productOff } from "../home/homeCatalogue"
 import { HomeSkeleton } from "./HomeSkeletons"
 import useIsDesktop from "./useIsDesktop"
 import { useBusinessSettings, usePublicCategories } from "./useDesktopShell"
@@ -55,120 +54,6 @@ const toTile = (p) => ({
   price: p.displayPrice ?? p.price,
   mrp: p.mrp ?? p.variants?.[0]?.mrp,
 })
-
-const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-app-brown"
-
-/**
- * The phone header's round category photos, wide: "All", then every main
- * category and the subcategories that sell something here, with arrow
- * buttons when the row runs past the page.
- */
-function CategoryCircles({ categories = [], groups }) {
-  const { storePath } = useStoreMode()
-  const rowRef = useRef(null)
-  const [edges, setEdges] = useState({ start: true, end: true })
-
-  const items = useMemo(() => {
-    // Every main category (the admin's list, in its order); subcategories only
-    // when they sell something here.
-    const named = categories.filter((c) => c?.name)
-    const stocked = named.filter((c) => c.parentId && (groups.get(String(c.id))?.items.length || 0) > 0)
-    // One circle per name: the admin list can hold the same category twice.
-    const seen = new Set()
-    return [...named.filter((c) => !c.parentId), ...stocked]
-      .filter((c) => {
-        const key = c.name.trim().toLowerCase()
-        if (seen.has(key)) return false
-        seen.add(key)
-        return true
-      })
-      .slice(0, 24)
-  }, [categories, groups])
-
-  useEffect(() => {
-    const row = rowRef.current
-    if (!row) return undefined
-    const update = () =>
-      setEdges({ start: row.scrollLeft <= 4, end: row.scrollLeft + row.clientWidth >= row.scrollWidth - 4 })
-    update()
-    row.addEventListener("scroll", update, { passive: true })
-    window.addEventListener("resize", update)
-    return () => {
-      row.removeEventListener("scroll", update)
-      window.removeEventListener("resize", update)
-    }
-  }, [items.length])
-
-  if (!items.length) return null
-
-  const scroll = (dir) => rowRef.current?.scrollBy({ left: dir * rowRef.current.clientWidth * 0.8, behavior: "smooth" })
-  const arrow = (dir, hidden) => (
-    <button
-      type="button"
-      onClick={() => scroll(dir)}
-      aria-label={dir < 0 ? "Scroll categories left" : "Scroll categories right"}
-      className={`absolute top-[30px] z-10 flex h-9 w-9 items-center justify-center rounded-full border border-app-line bg-white text-app-brown shadow-[0_2px_8px_rgba(25,20,17,0.12)] transition hover:bg-app-tint ${focusRing} ${
-        dir < 0 ? "-left-2" : "-right-2"
-      } ${hidden ? "pointer-events-none opacity-0" : "opacity-100"}`}
-      tabIndex={hidden ? -1 : undefined}
-      aria-hidden={hidden || undefined}
-    >
-      {dir < 0 ? <ChevronLeft className="h-5 w-5" aria-hidden="true" /> : <ChevronRight className="h-5 w-5" aria-hidden="true" />}
-    </button>
-  )
-
-  // A gradient ring around each photo, lifting a little on hover.
-  const ring =
-    "rounded-full bg-[linear-gradient(135deg,#F6B26B_0%,#E8772E_45%,#7B4B2A_100%)] p-[2.5px] transition-transform duration-200 group-hover:-translate-y-1 group-hover:shadow-[0_8px_18px_rgba(232,119,46,0.25)]"
-  const circle = "flex h-[78px] w-[78px] items-center justify-center overflow-hidden rounded-full border-[3px] border-white"
-
-  return (
-    <nav aria-label="Shop by category" className="relative">
-      {arrow(-1, edges.start)}
-      <div
-        ref={rowRef}
-        className={`flex gap-2 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
-          edges.start && edges.end ? "justify-center" : ""
-        }`}
-      >
-        <Link to={storePath("/categories")} className={`group flex w-[100px] shrink-0 flex-col items-center rounded-xl py-1.5 ${focusRing}`}>
-          <span className={ring}>
-            <span className={`${circle} bg-app-brown`}>
-              <LayoutGrid className="h-7 w-7 text-white" fill="currentColor" aria-hidden="true" />
-            </span>
-          </span>
-          <span className="mt-2 max-w-[100px] truncate px-1 text-[12.5px] font-bold leading-tight text-app-ink group-hover:text-app-brown">All</span>
-        </Link>
-        {items.map((c) => {
-          const image = categoryImage(c) || groups.get(String(c.id))?.cover || ""
-          return (
-            <Link
-              key={c.id}
-              to={storePath(`/category/${categorySlugOf(c)}`)}
-              className={`group flex w-[100px] shrink-0 flex-col items-center rounded-xl py-1.5 ${focusRing}`}
-            >
-              <span className={ring}>
-              <span className={`${circle} bg-app-alt`}>
-                {image ? (
-                  <img src={image} alt="" loading="lazy" decoding="async" className="h-full w-full object-cover" />
-                ) : (
-                  <span className="text-[20px] font-semibold text-app-muted" aria-hidden="true">
-                    {c.name.charAt(0).toUpperCase()}
-                  </span>
-                )}
-              </span>
-              </span>
-              <span className="mt-2 max-w-[100px] truncate px-1 text-[12.5px] font-semibold leading-tight text-app-ink group-hover:text-app-brown">
-                {c.name}
-              </span>
-            </Link>
-          )
-        })}
-      </div>
-      {arrow(1, edges.end)}
-    </nav>
-  )
-}
 
 export default function DesktopHome({ heroBanners = [], zoneId }) {
   const isDesktop = useIsDesktop()
@@ -318,15 +203,20 @@ export default function DesktopHome({ heroBanners = [], zoneId }) {
     <div className="wh-desktop min-h-screen bg-app-cream pb-16 font-app text-app-ink">
       <div className="mx-auto max-w-[1400px] px-6">
         <div className="pt-5">
-          <CategoryCircles categories={categories} groups={groups} />
+          <PromiseStrip />
         </div>
 
-        <div className="space-y-14 pt-4">
+        <div className="space-y-14 pt-6">
           <div>
             <ShopHero banners={heroBanners} />
             <div className="mt-4">
               <ServiceMarquee storeCount={featuredStores.length} />
             </div>
+          </div>
+
+          <div className="space-y-6">
+            <CategoryGrid categories={categories} groups={groups} />
+            <FastFashionBar />
           </div>
 
           {isQuick ? (
