@@ -59,7 +59,11 @@ export const config = {
     jwtAccessSecret: process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET,
     jwtRefreshSecret: process.env.JWT_REFRESH_SECRET,
     jwtAccessExpiresIn: process.env.JWT_ACCESS_EXPIRES || '15m',
-    jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES || '7d',
+    // A device stays signed in for this long after its last renewal (see below).
+    jwtRefreshExpiresIn: process.env.JWT_REFRESH_EXPIRES || '30d',
+    // A refresh token older than this is replaced by a fresh full-length one the
+    // next time it is used, so a device in regular use is never signed out.
+    jwtRefreshRenewAfter: process.env.JWT_REFRESH_RENEW_AFTER || '1d',
 
     // OTP
     otpExpiry: process.env.OTP_EXPIRY || '5m',

@@ -196,7 +196,16 @@ export async function ensureValidAccessToken(module) {
 
         localStorage.setItem(`${module}_accessToken`, newAccessToken);
         const newRefreshToken = data?.data?.refreshToken || data?.refreshToken;
-        if (newRefreshToken) localStorage.setItem(`${module}_refreshToken`, newRefreshToken);
+        // The server renews a refresh token more than a day old. Keep the new
+        // one only when it outlasts the one just used, so a late response
+        // cannot put an older token back.
+        if (
+          newRefreshToken &&
+          newRefreshToken !== refreshToken &&
+          (decodeToken(newRefreshToken)?.exp || 0) > (decodeToken(refreshToken)?.exp || 0)
+        ) {
+          localStorage.setItem(`${module}_refreshToken`, newRefreshToken);
+        }
         localStorage.setItem(`${module}_authenticated`, "true");
 
         if (typeof window !== "undefined") {

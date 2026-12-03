@@ -214,6 +214,29 @@ function getRefreshToken(module) {
   }
 }
 
+const tokenExpiry = (token) => {
+  try {
+    const part = String(token || "").split(".")[1];
+    return Number(JSON.parse(atob(part.replace(/-/g, "+").replace(/_/g, "/")))?.exp) || 0;
+  } catch {
+    return 0;
+  }
+};
+
+/**
+ * The server renews a refresh token that is more than a day old and returns the
+ * new one with the refreshed access token. Keeping it is what stops a device in
+ * regular use from being signed out. Only a token that lasts longer than the one
+ * just used is stored, so a late or repeated response cannot put an older one back.
+ */
+function storeRenewedRefreshToken(module, received, used) {
+  if (!received || typeof received !== "string" || received === used) return;
+  if (tokenExpiry(received) <= tokenExpiry(used)) return;
+  try {
+    localStorage.setItem(`${module}_refreshToken`, received);
+  } catch (_) {}
+}
+
 function clearModuleAuth(module) {
   try {
     localStorage.removeItem(`${module}_accessToken`);
@@ -423,6 +446,7 @@ apiClient.interceptors.response.use(
       if (newAccessToken) {
         try {
           localStorage.setItem(`${module}_accessToken`, newAccessToken);
+          storeRenewedRefreshToken(module, data?.data?.refreshToken || data?.refreshToken, refreshToken);
           // Dispatch a custom event specifically for the module that refreshed
           window.dispatchEvent(new CustomEvent("authRefreshed", { 
             detail: { module, token: newAccessToken } 

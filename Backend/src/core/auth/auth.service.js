@@ -744,7 +744,13 @@ export const logout = async (refreshToken, fcmToken, platform) => {
   }
 
   // 2. Invalidate the refresh token (standard logout procedure)
+  //    A renewed token shares its sessionId with the tokens it came from, so
+  //    those go too: signing out must not leave an older one usable.
+  const presented = await RefreshToken.findOne({ token: refreshToken }).select("sessionId").lean();
   const deleted = await RefreshToken.deleteOne({ token: refreshToken });
+  if (presented?.sessionId) {
+    await RefreshToken.deleteMany({ sessionId: presented.sessionId });
+  }
 
   // 3. A seller device that signs out frees its session slot, so it does not
   //    count against MAX_SELLER_SESSIONS. Only for a refresh token we actually
@@ -1203,12 +1209,59 @@ export const refreshAccessToken = async (token) => {
     tokenVersion = keepOwn ? Number(tokenVersion) : Number(owner?.tokenVersion) || 0;
   }
 
-  const newAccessToken = signAccessToken({
+  const sessionPayload = {
     userId: payload.userId,
     role: payload.role,
     ...(tokenVersion !== undefined ? { tokenVersion } : {}),
     ...(payload.adminType ? { adminType: payload.adminType } : {}),
-  });
+  };
+  const newAccessToken = signAccessToken(sessionPayload);
 
-  return { accessToken: newAccessToken, refreshToken: token };
+  const renewedRefreshToken = await renewRefreshTokenIfDue(stored, payload, sessionPayload);
+
+  return { accessToken: newAccessToken, refreshToken: renewedRefreshToken || token };
+};
+
+/**
+ * Keeps a device in regular use signed in.
+ *
+ * A refresh token has a fixed life (JWT_REFRESH_EXPIRES). Once the one presented
+ * is older than JWT_REFRESH_RENEW_AFTER, a new full-length token is issued for the
+ * same session and returned in its place; the client stores it and uses it from
+ * then on. Returns null when no renewal is due.
+ *
+ * The old token is NOT revoked: a client that ignores the new one (an older app
+ * build) keeps working until the old token's own expiry, exactly as before. It is
+ * marked rotatedAt so it is renewed only once, however often it is presented; the
+ * conditional update makes two simultaneous refreshes mint a single new token.
+ */
+const renewRefreshTokenIfDue = async (stored, payload, sessionPayload) => {
+  try {
+    if (stored.rotatedAt) return null;
+    const issuedAtMs = Number(payload?.iat) * 1000;
+    const renewAfterMs = ms(config.jwtRefreshRenewAfter || "1d");
+    if (!issuedAtMs || !renewAfterMs || Date.now() - issuedAtMs < renewAfterMs) return null;
+
+    const sessionId = stored.sessionId || String(stored._id);
+    const claimed = await RefreshToken.findOneAndUpdate(
+      { _id: stored._id, rotatedAt: null },
+      { $set: { rotatedAt: new Date(), sessionId } },
+    ).lean();
+    if (!claimed) return null;
+
+    const renewed = signRefreshToken(sessionPayload);
+    await RefreshToken.create({
+      userId: stored.userId,
+      token: renewed,
+      sessionId,
+      device: stored.device ?? null,
+      ipAddress: stored.ipAddress ?? null,
+      expiresAt: new Date(Date.now() + ms(config.jwtRefreshExpiresIn || "30d")),
+    });
+    return renewed;
+  } catch (err) {
+    // Renewal is a convenience: the refresh itself has already succeeded.
+    logger.warn(`Refresh token renewal failed: ${err?.message}`);
+    return null;
+  }
 };

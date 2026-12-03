@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import crypto from 'crypto';
 
 const refreshTokenSchema = new mongoose.Schema(
     {
@@ -25,6 +26,21 @@ const refreshTokenSchema = new mongoose.Schema(
         expiresAt: {
             type: Date,
             required: true
+        },
+        /**
+         * One id per sign-in. A renewed refresh token (see refreshAccessToken)
+         * keeps the id of the token it came from, so logging out removes every
+         * token that device has been given, not only the newest.
+         */
+        sessionId: {
+            type: String,
+            default: () => crypto.randomUUID(),
+            index: true
+        },
+        /** Set once a newer token has been issued from this one; it is not renewed twice. */
+        rotatedAt: {
+            type: Date,
+            default: null
         }
     },
     {
