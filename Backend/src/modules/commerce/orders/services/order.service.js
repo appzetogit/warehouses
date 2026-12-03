@@ -2102,6 +2102,13 @@ const SHOP_SELLER_TRANSITIONS = {
   ready_for_pickup: ["cancelled_by_seller"],
 };
 
+const QUICK_SELLER_TRANSITIONS = {
+  created: ["confirmed", "preparing", "cancelled_by_seller"],
+  confirmed: ["preparing", "ready_for_pickup", "cancelled_by_seller"],
+  preparing: ["ready_for_pickup", "cancelled_by_seller"],
+  ready_for_pickup: ["cancelled_by_seller"],
+};
+
 function assertSellerTransitionAllowed(order, targetStatus) {
   const from = String(order.orderStatus || "");
   if (targetStatus.includes("cancel") && order.shipment?.awb) {
@@ -2115,6 +2122,17 @@ function assertSellerTransitionAllowed(order, targetStatus) {
   }
   if (from === "created" && ["ready_for_pickup", "picked_up", "delivered"].includes(targetStatus)) {
     throw new ValidationError("Accept the order before moving it on.");
+  }
+  // Pickup and delivery belong to the rider: picked_up / delivered are only set
+  // from the delivery app, and delivered only after the customer's drop OTP.
+  // A store marking a Quick order delivered showed the customer "Delivered"
+  // for an order that never reached them.
+  if (!(QUICK_SELLER_TRANSITIONS[from] || []).includes(targetStatus)) {
+    throw new ValidationError(
+      targetStatus === "delivered" || targetStatus === "picked_up"
+        ? "The delivery partner completes this order after verifying the customer's OTP."
+        : `This order can't be moved from '${from}' to '${targetStatus}' by the store.`,
+    );
   }
 }
 
