@@ -10,6 +10,7 @@ const router = express.Router();
 
 router.get('/shipments', c.listShipmentsAdminController);
 router.get('/shipments/:orderId/tracking', c.trackShipmentAdminController);
+router.get('/shipments/:orderId/options', c.shipmentOptionsAdminController);
 router.post('/shipments/:orderId/book', c.bookShipmentAdminController);
 router.post('/shipments/:orderId/cancel', c.cancelShipmentAdminController);
 

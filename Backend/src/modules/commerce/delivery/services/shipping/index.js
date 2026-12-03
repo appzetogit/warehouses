@@ -1,3 +1,4 @@
+import { ShadowfaxProvider } from './shadowfax.provider.js';
 import { MockShippingProvider } from './mockShipping.provider.js';
 import { ShiprocketProvider } from './shiprocket.provider.js';
 import { BusinessSettings, SHIPROCKET_SELECT } from '../../../admin/models/businessSettings.model.js';
@@ -60,7 +61,16 @@ function build() {
  * Shiprocket when credentials are set (admin panel, else .env), the mock
  * otherwise (local development and tests). SHIPPING_PROVIDER=mock forces the mock.
  */
-export function getShippingProvider() {
+export function getShippingProvider(name) {
+    if (name === 'shadowfax') {
+        const token = process.env.SHADOWFAX_API_TOKEN?.trim();
+        return token ? new ShadowfaxProvider(token) : null;
+    }
+    if (name === 'mock') return overridden && provider?.name === 'mock' ? provider : (mock ||= new MockShippingProvider());
+    if (name) {
+        const active = getShippingProvider();
+        return active?.name === name ? active : null;
+    }
     if (overridden) return provider;
     return build();
 }
@@ -69,6 +79,13 @@ export function getShippingProvider() {
  * Reads the admin panel's Shiprocket settings and rebuilds the provider when
  * they changed. Called at startup, after an admin saves, and every minute.
  */
+export function getShipmentProvider(shipment) {
+    const name = shipment?.provider || (String(shipment?.shipmentId || '').startsWith('MOCK-') ? 'mock' : undefined);
+    const active = getShippingProvider(name);
+    if (!active) throw new Error('The provider for this shipment is unavailable');
+    return active;
+}
+
 export async function refreshShippingConfig() {
     try {
         const doc = await BusinessSettings.findOne().select(SHIPROCKET_SELECT).lean();

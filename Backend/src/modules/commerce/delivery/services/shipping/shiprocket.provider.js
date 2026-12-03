@@ -56,6 +56,7 @@ export class ShiprocketProvider extends ShippingProvider {
         if (this.token && Date.now() - this.tokenAt < TOKEN_TTL_MS) return this.token;
         const res = await this.fetch(`${BASE}/auth/login`, {
             method: 'POST',
+            signal: AbortSignal.timeout(15_000),
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email: this.email, password: this.password }),
         });
@@ -70,6 +71,7 @@ export class ShiprocketProvider extends ShippingProvider {
         const token = await this.authToken();
         const res = await this.fetch(`${BASE}${path}`, {
             method,
+            signal: AbortSignal.timeout(15_000),
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
             body: payload ? JSON.stringify(payload) : undefined,
         });
@@ -98,15 +100,27 @@ export class ShiprocketProvider extends ShippingProvider {
         };
     }
 
-    async couriersFor(originPincode, destPincode, weightGrams) {
+    async couriersFor(originPincode, destPincode, weightGrams, isCod = false) {
         const q = new URLSearchParams({
             pickup_postcode: String(originPincode || this.pickupPincode || ''),
             delivery_postcode: String(destPincode || ''),
             weight: String(kg(weightGrams)),
-            cod: '0',
+            cod: isCod ? '1' : '0',
         });
         const body = await this.call('GET', `/courier/serviceability/?${q}`);
         return body?.data?.available_courier_companies || [];
+    }
+
+    async quoteShipment({ originPincode, destPincode, weightGrams, paymentMethod }) {
+        const list = await this.couriersFor(originPincode, destPincode, weightGrams, paymentMethod === 'cash');
+        if (!list.length) return { available: false, reason: 'This pickup and delivery route is unavailable' };
+        const priced = list.filter((courier) => courier.rate != null && Number.isFinite(Number(courier.rate)));
+        const cheapest = priced.reduce((best, courier) => !best || Number(courier.rate) < Number(best.rate) ? courier : best, null);
+        return {
+            available: true,
+            rate: cheapest ? Number(cheapest.rate) : null,
+            estimatedDays: Number(cheapest?.estimated_delivery_days) || null,
+        };
     }
 
     async checkServiceability(pincode, weightGrams = 500, originPincode) {
@@ -138,7 +152,7 @@ export class ShiprocketProvider extends ShippingProvider {
             selling_price: Number(i.price) || 0,
         }));
         const created = await this.call('POST', '/orders/create/adhoc', {
-            order_id: String(o.orderId),
+            order_id: [o.orderId, o.cancelledAwb].filter(Boolean).join('-'),
             order_date: new Date().toISOString().slice(0, 16).replace('T', ' '),
             pickup_location: this.pickupLocation,
             billing_customer_name: o.customerName || addr.fullName || addr.name || 'Customer',

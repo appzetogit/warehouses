@@ -2,7 +2,7 @@ import mongoose from 'mongoose';
 import { Order } from '../models/order.model.js';
 import { Seller } from '../../seller/models/seller.model.js';
 import { ValidationError, NotFoundError } from '../../../../core/auth/errors.js';
-import { getShippingProvider } from '../../delivery/services/shipping/index.js';
+import { getShippingProvider, getShipmentProvider } from '../../delivery/services/shipping/index.js';
 import { buildPaginationOptions, buildPaginatedResult } from '../../../../utils/helpers.js';
 import { logger } from '../../../../utils/logger.js';
 import {
@@ -11,7 +11,7 @@ import {
     isStatusAdvance,
     normalizeOrderForClient,
 } from './order.helpers.js';
-import { bookOrderShipment, markOrderDeliveredAdmin } from './order.service.js';
+import { bookOrderShipment, getShipmentBookingInput, markOrderDeliveredAdmin } from './order.service.js';
 import { captureTrackingEvents } from './courierOps.service.js';
 
 /** Order statuses a courier shipment can be booked from. */
@@ -22,7 +22,7 @@ const UNCANCELLABLE = ['picked_up', 'in_transit', 'out_for_delivery', 'delivered
 const escapeRegex = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 async function loadStandardOrder(orderId) {
-    const order = await Order.findOne({ ...buildOrderIdentityFilter(orderId), fulfilmentMode: 'standard' });
+    const order = await Order.findOne({ ...buildOrderIdentityFilter(orderId), fulfilmentMode: 'standard' }).select('+shipmentBooking');
     if (!order) throw new NotFoundError('Courier order not found');
     return order;
 }
@@ -41,8 +41,9 @@ function shipmentRow(o, sellers) {
         customer: { name: o.customerName || o.deliveryAddress?.fullName || o.deliveryAddress?.name || '', phone: o.customerPhone || '' },
         destination: { city: o.deliveryAddress?.city || '', pincode: o.deliveryAddress?.zipCode || '' },
         shipment: s,
-        shipmentStatus: !s ? 'not_booked' : s.status || (s.awb ? 'manifested' : 'not_booked'),
-        canBook: !s?.awb && BOOKABLE_STATUSES.includes(o.orderStatus) && canExposeOrderToSeller(o),
+        pendingProvider: !s?.awb ? o.shipmentBooking || null : null,
+        shipmentStatus: o.shipmentBooking && !s?.awb ? 'booking_pending' : !s ? 'not_booked' : s.status || (s.awb ? 'manifested' : 'not_booked'),
+        canBook: !o.shipmentBooking && !s?.awb && BOOKABLE_STATUSES.includes(o.orderStatus) && canExposeOrderToSeller(o),
         canCancel: Boolean(s?.awb) && o.orderStatus !== 'delivered' && !UNCANCELLABLE.includes(s.status),
     };
 }
@@ -58,7 +59,9 @@ export async function listShipments(query = {}) {
     const and = [];
 
     const status = String(query.status || '').trim();
-    if (status === 'not_booked') {
+    if (status === 'booking_pending') {
+        and.push({ shipmentBooking: { $in: ['shiprocket', 'shadowfax', 'mock'] }, 'shipment.awb': null });
+    } else if (status === 'not_booked') {
         and.push({ $or: [{ shipment: null }, { 'shipment.awb': { $in: [null, ''] }, 'shipment.status': { $ne: 'cancelled' } }] });
     } else if (status === 'booked') {
         and.push({ 'shipment.awb': { $nin: [null, ''] } });
@@ -91,7 +94,7 @@ export async function listShipments(query = {}) {
 
     const [docs, total] = await Promise.all([
         Order.find(filter)
-            .select('order_id orderStatus createdAt pricing.total payment.method payment.status sellerId customerName customerPhone deliveryAddress shipment')
+            .select('order_id orderStatus createdAt pricing.total payment.method payment.status sellerId customerName customerPhone deliveryAddress shipment +shipmentBooking')
             .sort({ createdAt: -1 })
             .skip(skip)
             .limit(limit)
@@ -116,7 +119,7 @@ export async function trackShipmentAdmin(orderId, adminId) {
     const awb = order.shipment?.awb;
     if (!awb) throw new ValidationError('No courier shipment booked for this order');
 
-    const tracking = await getShippingProvider().trackShipment(awb);
+    const tracking = await getShipmentProvider(order.shipment).trackShipment(awb);
     const currentStatus = String(tracking?.currentStatus || '').toLowerCase();
     const now = new Date();
     if (currentStatus) {
@@ -208,13 +211,42 @@ export async function syncActiveShipmentTracking({ limit = 100, staleMinutes = 2
 }
 
 /** Books the courier on the seller's behalf (same path the seller uses). */
-export async function bookShipmentAdmin(orderId, adminId) {
+const BOOKING_PROVIDERS = ['shiprocket', 'shadowfax'];
+
+async function loadBookableOrder(orderId) {
     const order = await loadStandardOrder(orderId);
     if (order.shipment?.awb) throw new ValidationError('A shipment is already booked for this order');
+    if (order.shipmentBooking) throw new ValidationError('This order has a pending courier booking. Check the courier dashboard.');
     if (!BOOKABLE_STATUSES.includes(order.orderStatus) || !canExposeOrderToSeller(order)) {
         throw new ValidationError(`A shipment cannot be booked for an order that is '${order.orderStatus}'`);
     }
-    return bookOrderShipment(order, { byRole: 'ADMIN', byId: adminId });
+    return order;
+}
+
+export async function getShipmentOptions(orderId) {
+    const order = await loadBookableOrder(orderId);
+    return Promise.all(BOOKING_PROVIDERS.map(async (name) => {
+        const provider = getShippingProvider(name);
+        if (!provider) return { name, available: false, reason: 'API credentials are missing or the provider is disabled' };
+        const input = await getShipmentBookingInput(order, provider);
+        if (!/^[1-9]\d{5}$/.test(input.originPincode) || !/^[1-9]\d{5}$/.test(input.destPincode)) {
+            return { name, available: false, reason: 'Pickup or delivery pincode is missing' };
+        }
+        try {
+            provider.prepareShipment?.(input);
+            const quote = await provider.quoteShipment(input, { includeRate: true });
+            return { name, ...quote };
+        } catch (error) {
+            logger.warn('Courier quote failed for ' + order._id + ' (' + name + '): ' + error.message);
+            return { name, available: false, reason: error.bookingRejected ? error.message : 'Could not check courier availability' };
+        }
+    }));
+}
+
+export async function bookShipmentAdmin(orderId, adminId, providerName) {
+    if (!BOOKING_PROVIDERS.includes(providerName)) throw new ValidationError('Choose Shiprocket or Shadowfax');
+    const order = await loadBookableOrder(orderId);
+    return bookOrderShipment(order, { byRole: 'ADMIN', byId: adminId, providerName });
 }
 
 /**
@@ -229,8 +261,8 @@ export async function cancelShipmentAdmin(orderId, adminId, reason = '') {
         throw new ValidationError(`Shipment is already ${s.status || order.orderStatus} and cannot be cancelled`);
     }
 
-    const provider = getShippingProvider();
-    const result = await provider.cancelShipment(s.providerOrderId || s.shipmentId);
+    const provider = getShipmentProvider(s);
+    const result = await provider.cancelShipment(s.provider === 'shadowfax' ? s.awb : s.providerOrderId || s.shipmentId);
     if (result && result.success === false) {
         throw new ValidationError(result.message || 'Courier refused the cancellation');
     }

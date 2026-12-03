@@ -311,6 +311,7 @@ const orderSchema = new mongoose.Schema(
             default: 0,
             min: 0
         },
+        shipmentBooking: { type: String, default: null, select: false },
         shipment: {
             type: mongoose.Schema.Types.Mixed,
             default: null

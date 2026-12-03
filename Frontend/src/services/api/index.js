@@ -1032,8 +1032,10 @@ export const adminAPI = {
     apiClient.get("/admin/shipments", { params, contextModule: "admin" }),
   trackShipmentAdmin: (orderId) =>
     apiClient.get(`/admin/shipments/${String(orderId)}/tracking`, { contextModule: "admin" }),
-  bookShipmentAdmin: (orderId) =>
-    apiClient.post(`/admin/shipments/${String(orderId)}/book`, {}, { contextModule: "admin" }),
+  getShipmentOptions: (orderId) =>
+    apiClient.get(`/admin/shipments/${String(orderId)}/options`, { contextModule: "admin" }),
+  bookShipmentAdmin: (orderId, provider) =>
+    apiClient.post(`/admin/shipments/${String(orderId)}/book`, { provider }, { contextModule: "admin" }),
   cancelShipmentAdmin: (orderId, reason = "") =>
     apiClient.post(`/admin/shipments/${String(orderId)}/cancel`, { reason }, { contextModule: "admin" }),
   /** NDR queue (failed delivery attempts); params.state: pending | actioned | all. */

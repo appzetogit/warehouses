@@ -15,7 +15,8 @@ const who = (req) => req.user?.userId;
 // ---- admin: shipments ----
 export const listShipmentsAdminController = handle((req) => shipments.listShipments(req.query), 'Shipments retrieved');
 export const trackShipmentAdminController = handle((req) => shipments.trackShipmentAdmin(req.params.orderId, who(req)), 'Tracking retrieved');
-export const bookShipmentAdminController = handle((req) => shipments.bookShipmentAdmin(req.params.orderId, who(req)), 'Shipment booked');
+export const shipmentOptionsAdminController = handle((req) => shipments.getShipmentOptions(req.params.orderId), 'Courier options retrieved');
+export const bookShipmentAdminController = handle((req) => shipments.bookShipmentAdmin(req.params.orderId, who(req), req.body?.provider), 'Shipment booked');
 export const cancelShipmentAdminController = handle(
     (req) => shipments.cancelShipmentAdmin(req.params.orderId, who(req), req.body?.reason),
     'Shipment cancelled'

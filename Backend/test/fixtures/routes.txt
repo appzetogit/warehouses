@@ -159,6 +159,7 @@ GET /api/v1/admin/sellers/pending
 GET /api/v1/admin/sellers/reviews
 GET /api/v1/admin/sellers/unregistered
 GET /api/v1/admin/shipments
+GET /api/v1/admin/shipments/:orderId/options
 GET /api/v1/admin/shipments/:orderId/tracking
 GET /api/v1/admin/shipments/ndr
 GET /api/v1/admin/shipments/rto
