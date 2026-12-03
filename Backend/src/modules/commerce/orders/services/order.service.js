@@ -3325,6 +3325,39 @@ async function bookOrderShipmentNow(order, { byRole, byId }) {
   return { order: normalizeOrderForClient(order), shipment: shipmentData };
 }
 
+/**
+ * Courier tracking for the customer's own Shop order. Never throws for a
+ * courier outage: the app still has the AWB and status from the order, so an
+ * empty scan list is a better answer than an error screen.
+ */
+export async function trackOrderShipmentUser(orderId, userId) {
+  const order = await getOrderById(orderId, { userId });
+  const s = order?.shipment;
+  if (!s?.awb) return { shipment: null, events: [] };
+  let tracking = null;
+  try {
+    tracking = await getShippingProvider().trackShipment(s.awb);
+  } catch (err) {
+    logger.warn(`trackOrderShipmentUser ${orderId} failed: ${err?.message || err}`);
+  }
+  return {
+    shipment: {
+      awb: s.awb,
+      courierName: s.courierName || "",
+      etd: s.etd || null,
+      status: String(tracking?.currentStatus || s.status || "manifested").toLowerCase(),
+    },
+    events: (tracking?.trackingEvents || [])
+      .map((e) => ({
+        status: String(e.status || ""),
+        activity: String(e.activity || ""),
+        location: String(e.location || ""),
+        at: e.timestamp || null,
+      }))
+      .sort((a, b) => new Date(b.at || 0) - new Date(a.at || 0)),
+  };
+}
+
 export async function trackOrderShipmentSeller(orderId, sellerId) {
   const identity = buildOrderIdentityFilter(orderId);
   const order = await Order.findOne({

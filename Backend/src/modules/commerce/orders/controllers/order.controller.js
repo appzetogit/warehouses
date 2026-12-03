@@ -79,6 +79,15 @@ export async function getOrderByIdUserController(req, res, next) {
     }
 }
 
+export async function trackOrderShipmentUserController(req, res, next) {
+    try {
+        const result = await orderService.trackOrderShipmentUser(req.params.orderId, req.user?.userId);
+        return sendResponse(res, 200, 'Shipment tracking retrieved', result);
+    } catch (err) {
+        next(err);
+    }
+}
+
 export async function getOrderDropOtpUserController(req, res, next) {
     try {
         const userId = req.user?.userId;

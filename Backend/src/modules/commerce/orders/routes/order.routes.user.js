@@ -10,6 +10,7 @@ import {
     cancelOrderController,
     submitOrderRatingsController,
     getOrderDropOtpUserController,
+    trackOrderShipmentUserController,
     updateOrderInstructionsController,
     getOrderRouteUserController
 } from '../controllers/order.controller.js';
@@ -39,6 +40,7 @@ router.delete('/:orderId/pending-payment', abandonOnlinePaymentController);
 router.get('/', listOrdersUserController);
 router.get('/:orderId/payments', getOrderPaymentsUserController);
 router.get('/:orderId/drop-otp', getOrderDropOtpUserController);
+router.get('/:orderId/shipment/track', trackOrderShipmentUserController);
 // Live route from the rider's current position to their next stop, for the tracking map.
 router.get('/:orderId/route', getOrderRouteUserController);
 router.get('/:orderId/returns', getOrderReturnsUserController);
