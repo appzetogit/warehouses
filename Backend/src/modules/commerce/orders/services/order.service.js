@@ -2182,10 +2182,13 @@ export async function updateOrderStatusSeller(
   // it, possibly for days, and is told the reason along with the refund.
   const isCancel = targetStatus.includes("cancel");
   const reasonLabel = SELLER_REJECT_REASONS[String(reason || "")] || "";
-  const freeText = String(note || "").trim().slice(0, 300);
+  let freeText = String(note || "").trim().slice(0, 300);
   const storeRejected = isCancel && order.fulfilmentMode === "standard" && from === "created";
-  if (storeRejected && !reasonLabel) {
-    throw new ValidationError("Choose why you are rejecting this order");
+  // The seller app sends its reason as free text in `note` (and the
+  // notification's Reject sends none). Refusing those left the order "new",
+  // so the new-order alarm kept ringing after the seller had rejected it.
+  if (storeRejected && !reasonLabel && !freeText) {
+    freeText = "The store couldn't fulfil this order";
   }
   if (reason === "other" && !freeText) {
     throw new ValidationError("Tell the customer why you are rejecting this order");
