@@ -1,5 +1,27 @@
 import { config } from '../../../../config/env.js';
 import { logger } from '../../../../utils/logger.js';
+import { BusinessSettings } from '../../admin/models/businessSettings.model.js';
+
+/* The admin panel's Business Settings key is the source of truth, so changing
+   it there updates the apps and the backend together. Cached for a minute to
+   avoid a DB read per Maps call; the .env key is only a fallback. */
+const KEY_TTL_MS = 60 * 1000;
+let cachedKey = '';
+let cachedAt = 0;
+
+export async function getGoogleMapsApiKey() {
+  if (cachedKey && Date.now() - cachedAt < KEY_TTL_MS) return cachedKey;
+  try {
+    const doc = await BusinessSettings.findOne().select('googleMapsApiKey').lean();
+    const fromAdmin = String(doc?.googleMapsApiKey || '').trim();
+    cachedKey = fromAdmin || config.googleMapsApiKey || '';
+  } catch (err) {
+    logger.warn({ err: err?.message }, 'Maps key lookup failed; using .env key');
+    cachedKey = config.googleMapsApiKey || '';
+  }
+  cachedAt = Date.now();
+  return cachedKey;
+}
 
 /**
  * Fetches driving route metrics from Google Directions API.
@@ -100,7 +122,7 @@ export async function fetchDrivingRoute(origin, destination) {
     distanceKm: null,
   };
 
-  const apiKey = config.googleMapsApiKey;
+  const apiKey = await getGoogleMapsApiKey();
   if (!apiKey) {
     logger.warn('Google Maps API key missing. Driving route fetch skipped.');
     return empty;
@@ -180,7 +202,7 @@ export async function fetchPolyline(origin, destination) {
  * Returns '' when there is no key, no result or the lookup fails; never throws.
  */
 export async function reverseGeocodePincode(lat, lng) {
-  const apiKey = config.googleMapsApiKey;
+  const apiKey = await getGoogleMapsApiKey();
   const la = Number(lat);
   const ln = Number(lng);
   if (!apiKey || !Number.isFinite(la) || !Number.isFinite(ln)) return '';
