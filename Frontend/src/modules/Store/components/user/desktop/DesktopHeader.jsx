@@ -267,8 +267,21 @@ const menuRow = "block rounded-lg px-3 py-2 text-[13.5px] text-app-ink transitio
 // Bold uppercase category links with an orange bar that grows in on hover.
 const navLink = `relative flex h-full items-center whitespace-nowrap px-3.5 text-[13px] font-bold uppercase tracking-[0.06em] text-app-ink transition-colors hover:text-app-brown after:absolute after:inset-x-2 after:bottom-0 after:h-[3px] after:origin-left after:scale-x-0 after:rounded-full after:bg-[#E8772E] after:transition-transform after:duration-200 hover:after:scale-x-100 ${focusRing}`
 
-/** How many main categories sit in the bar; the rest go under More. */
-const NAV_COUNT = 6
+/**
+ * How many main categories sit in the bar at this window width; the rest go
+ * under More. Fewer on narrower screens so the search box never gets crushed.
+ */
+const navCountFor = (width) => (width >= 1600 ? 6 : width >= 1440 ? 5 : width >= 1360 ? 4 : width >= 1200 ? 3 : 2)
+
+function useNavCount() {
+  const [count, setCount] = useState(() => (typeof window === "undefined" ? 6 : navCountFor(window.innerWidth)))
+  useEffect(() => {
+    const update = () => setCount(navCountFor(window.innerWidth))
+    window.addEventListener("resize", update)
+    return () => window.removeEventListener("resize", update)
+  }, [])
+  return count
+}
 
 /**
  * One main category in the nav. Hovering (or focusing) one with subcategories
@@ -420,6 +433,7 @@ export default function DesktopHeader({ desktopOnly = false }) {
   }, [categories])
 
   // Main categories, without repeated names (the admin list can hold two "Jackets").
+  const navCount = useNavCount()
   const mainCats = useMemo(() => {
     const seen = new Set()
     return tree.filter((c) => {
@@ -429,8 +443,8 @@ export default function DesktopHeader({ desktopOnly = false }) {
       return true
     })
   }, [tree])
-  const navCats = mainCats.slice(0, NAV_COUNT)
-  const moreCats = mainCats.slice(NAV_COUNT)
+  const navCats = mainCats.slice(0, navCount)
+  const moreCats = mainCats.slice(navCount)
 
   const signedIn = isSignedIn()
   const firstName = String(userProfile?.name || userProfile?.fullName || "").trim().split(/\s+/)[0]
@@ -477,7 +491,7 @@ export default function DesktopHeader({ desktopOnly = false }) {
         if (e.key === "Escape") setOpenNav(null)
       }}
     >
-      <div className="mx-auto flex h-[76px] max-w-[1400px] items-center gap-4 px-6 xl:gap-6">
+      <div className="mx-auto flex h-[76px] max-w-[1680px] items-center gap-4 px-6 xl:gap-6 2xl:gap-8">
         <Link
           to={storePath("/")}
           onClick={() => clearHomeScrollState()}
@@ -497,7 +511,7 @@ export default function DesktopHeader({ desktopOnly = false }) {
         </Link>
 
         {/* Categories. Not positioned, so each panel spans the whole header. */}
-        <nav aria-label="Categories" className="h-full min-w-0">
+        <nav aria-label="Categories" className="h-full shrink-0 xl:ml-2">
           <ul className="flex h-full items-stretch">
             {navCats.map((c) => {
               const to = storePath(`/category/${c.slug}`)
@@ -525,8 +539,8 @@ export default function DesktopHeader({ desktopOnly = false }) {
           </ul>
         </nav>
 
-        <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative ml-auto min-w-[180px] max-w-[440px] flex-1">
-          <div className="flex h-[42px] w-full items-center rounded-lg border border-transparent bg-[#F5F2EF] transition-colors focus-within:border-app-line focus-within:bg-white">
+        <form role="search" onSubmit={search.submit} ref={search.boxRef} className="relative ml-auto min-w-[160px] max-w-[420px] flex-1">
+          <div className="flex h-[42px] w-full items-center rounded-lg border border-transparent bg-[#F5F2EF] transition-colors focus-within:border-app-brown/50 focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(88,50,29,0.08)]">
             <Search className="ml-3.5 h-[18px] w-[18px] shrink-0 text-app-muted" aria-hidden="true" />
             <div className="relative h-full min-w-0 flex-1">
               <label className="sr-only" htmlFor="wh-search-q">
@@ -602,7 +616,7 @@ export default function DesktopHeader({ desktopOnly = false }) {
           </button>
         </div>
 
-        <div className="flex h-full shrink-0 items-stretch">
+        <div className="flex h-full shrink-0 items-stretch xl:gap-1 2xl:gap-3">
           <button
             type="button"
             onClick={openLocationSelector}

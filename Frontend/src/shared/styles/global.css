@@ -335,6 +335,11 @@
   outline: 2px solid var(--wh-brand);
   outline-offset: 2px;
 }
+/* The header search box shows focus on its rounded frame (focus-within), not
+   as a square ring around the bare input inside it. */
+.wh-desktop input[type="search"]:focus-visible {
+  outline: none;
+}
 .wh-container {
   max-width: 1500px;
   margin-left: auto;
