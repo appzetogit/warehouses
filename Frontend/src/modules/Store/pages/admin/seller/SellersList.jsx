@@ -1913,7 +1913,9 @@ export default function SellersList() {
                   r?.onboarding?.step3?.bank?.accountHolderName ||
                   r?.onboarding?.step3?.bank?.accountType
                 )
-                const hasRegistrationDocuments = hasPanSection || hasGstSection || hasBankSection
+                const aadharDocumentUrl = typeof r?.aadharImage === "string" ? r.aadharImage : (r?.aadharImage?.url || "")
+                const hasAadharSection = Boolean(r?.aadharNumber || aadharDocumentUrl)
+                const hasRegistrationDocuments = hasPanSection || hasAadharSection || hasGstSection || hasBankSection
                 return (
                 <div className="space-y-10">
                   {/* Sales channels: approve / reject per channel (account KYC approval is separate) */}
@@ -2323,6 +2325,34 @@ export default function SellersList() {
                                   <a href={panDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700">
                                     <ImageIcon className="w-4 h-4" />
                                     <span>View PAN Document</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Aadhaar – the alternative to PAN at onboarding */}
+                        {hasAadharSection && (
+                          <div className="bg-slate-50 rounded-lg p-4">
+                            <h5 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                              <FileText className="w-4 h-4" />
+                              Aadhaar Details
+                            </h5>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                              {r.aadharNumber && (
+                                <div>
+                                  <p className="text-xs text-slate-500 mb-1">Aadhaar Number</p>
+                                  <p className="font-medium text-slate-900">{String(r.aadharNumber).replace(/(\d{4})(?=\d)/g, "$1 ")}</p>
+                                </div>
+                              )}
+                              {aadharDocumentUrl && (
+                                <div className="md:col-span-2">
+                                  <p className="text-xs text-slate-500 mb-2">Aadhaar Document</p>
+                                  <a href={aadharDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700">
+                                    <ImageIcon className="w-4 h-4" />
+                                    <span>View Aadhaar Document</span>
                                     <ExternalLink className="w-3 h-3" />
                                   </a>
                                 </div>

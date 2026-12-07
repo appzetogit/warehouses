@@ -757,7 +757,9 @@ export default function JoiningRequest() {
                 const openingTime = r?.openingTime || r?.deliveryTimings?.openingTime || r?.onboarding?.step2?.deliveryTimings?.openingTime
                 const closingTime = r?.closingTime || r?.deliveryTimings?.closingTime || r?.onboarding?.step2?.deliveryTimings?.closingTime
                 const approvalStatus = r?.status || (r?.isActive !== false ? "approved" : "pending")
-                const hasFlatDocs = r?.panNumber || r?.panImage || r?.accountNumber
+                const aadharDocumentUrl = typeof r?.aadharImage === "string" ? r.aadharImage : (r?.aadharImage?.url || "")
+                const hasAadharSection = Boolean(r?.aadharNumber || aadharDocumentUrl)
+                const hasFlatDocs = r?.panNumber || r?.panImage || hasAadharSection || r?.accountNumber
                 const menuImgList = Array.isArray(r?.menuImages) ? r.menuImages : (r?.onboarding?.step2?.menuImageUrls || [])
                 return (
                 <div className="space-y-6">
@@ -977,6 +979,34 @@ export default function JoiningRequest() {
                                   >
                                     <ImageIcon className="w-4 h-4" />
                                     <span>View PAN Document</span>
+                                    <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Aadhaar – the alternative to PAN at onboarding */}
+                        {hasAadharSection && (
+                          <div className="bg-slate-50 rounded-lg p-4">
+                            <h5 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                              <FileText className="w-4 h-4" />
+                              Aadhaar Details
+                            </h5>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                              {r.aadharNumber && (
+                                <div>
+                                  <p className="text-xs text-slate-500 mb-1">Aadhaar Number</p>
+                                  <p className="font-medium text-slate-900">{String(r.aadharNumber).replace(/(\d{4})(?=\d)/g, "$1 ")}</p>
+                                </div>
+                              )}
+                              {aadharDocumentUrl && (
+                                <div className="md:col-span-2">
+                                  <p className="text-xs text-slate-500 mb-2">Aadhaar Document</p>
+                                  <a href={aadharDocumentUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-blue-600 hover:text-blue-700">
+                                    <ImageIcon className="w-4 h-4" />
+                                    <span>View Aadhaar Document</span>
                                     <ExternalLink className="w-3 h-3" />
                                   </a>
                                 </div>
