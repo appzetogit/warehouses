@@ -97,6 +97,7 @@ const requireSeller = (req, res, next) => {
 const uploadFields = upload.fields([
     { name: 'profileImage', maxCount: 1 },
     { name: 'panImage', maxCount: 1 },
+    { name: 'aadharImage', maxCount: 1 },
     { name: 'gstImage', maxCount: 1 },
     { name: 'fssaiImage', maxCount: 1 },
     { name: 'menuImages', maxCount: 10 },

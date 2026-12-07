@@ -364,6 +364,8 @@ const toSellerProfile = (doc) => {
         panNumber: doc.panNumber || '',
         nameOnPan: doc.nameOnPan || '',
         panImage: doc.panImage ? { url: doc.panImage } : null,
+        aadharNumber: doc.aadharNumber || '',
+        aadharImage: doc.aadharImage ? { url: doc.aadharImage } : null,
         gstRegistered: Boolean(doc.gstRegistered),
         gstNumber: doc.gstNumber || '',
         gstLegalName: doc.gstLegalName || '',
@@ -690,6 +692,7 @@ export const registerSeller = async (payload, files) => {
         estimatedDeliveryTime,
         panNumber,
         nameOnPan,
+        aadharNumber,
         gstRegistered,
         gstNumber,
         gstLegalName,
@@ -713,10 +716,20 @@ export const registerSeller = async (payload, files) => {
         // Pre-uploaded image URLs from background uploads
         profileImage: preUploadedProfileImage,
         panImage: preUploadedPanImage,
+        aadharImage: preUploadedAadharImage,
         gstImage: preUploadedGstImage,
         fssaiImage: preUploadedFssaiImage,
         menuImages: preUploadedMenuImages
     } = payload;
+
+    // Identity: PAN or Aadhaar — one is enough, but one is required.
+    const hasPan = Boolean(String(panNumber || '').trim()) &&
+        Boolean(preUploadedPanImage || files?.panImage?.[0]);
+    const hasAadhar = Boolean(String(aadharNumber || '').trim()) &&
+        Boolean(preUploadedAadharImage || files?.aadharImage?.[0]);
+    if (!hasPan && !hasAadhar) {
+        throw new ValidationError('Add your PAN or Aadhaar card (number and photo) to continue');
+    }
 
     // Channels the seller asks to sell in; each starts pending, the others none.
     const pickedChannels = parseChannelList(payload.channels);
@@ -807,6 +820,7 @@ export const registerSeller = async (payload, files) => {
     const images = {
         profileImage: preUploadedProfileImage || '',
         panImage: preUploadedPanImage || '',
+        aadharImage: preUploadedAadharImage || '',
         gstImage: preUploadedGstImage || '',
         fssaiImage: preUploadedFssaiImage || ''
     };
@@ -821,6 +835,10 @@ export const registerSeller = async (payload, files) => {
     if (files?.panImage?.[0]) {
         uploadTasks.push(uploadImageBuffer(files.panImage[0].buffer, 'sellers/pan')
             .then(url => { imageMap.panImage = url; }));
+    }
+    if (files?.aadharImage?.[0]) {
+        uploadTasks.push(uploadImageBuffer(files.aadharImage[0].buffer, 'sellers/aadhar')
+            .then(url => { imageMap.aadharImage = url; }));
     }
     if (files?.gstImage?.[0]) {
         uploadTasks.push(uploadImageBuffer(files.gstImage[0].buffer, 'sellers/gst')
@@ -980,6 +998,7 @@ export const registerSeller = async (payload, files) => {
             estimatedDeliveryTimeMinutes: estimatedDeliveryTimeMinutes ?? undefined,
             panNumber,
             nameOnPan,
+            aadharNumber: aadharNumber || undefined,
             gstRegistered,
             gstNumber,
             gstLegalName,
@@ -1076,6 +1095,8 @@ export const getCurrentSellerProfile = async (sellerId) => {
                 'panNumber',
                 'nameOnPan',
                 'panImage',
+                'aadharNumber',
+                'aadharImage',
                 'gstRegistered',
                 'gstNumber',
                 'gstLegalName',
@@ -1439,6 +1460,12 @@ export const updateSellerProfile = async (sellerId, body = {}) => {
     if (body.panImage !== undefined) {
         update.panImage = toUrl(body.panImage) || '';
     }
+    if (body.aadharNumber !== undefined) {
+        update.aadharNumber = String(body.aadharNumber || '').replace(/\s+/g, '');
+    }
+    if (body.aadharImage !== undefined) {
+        update.aadharImage = toUrl(body.aadharImage) || '';
+    }
     if (body.gstRegistered !== undefined) {
         if (typeof body.gstRegistered === 'boolean') {
             update.gstRegistered = body.gstRegistered;
@@ -1504,6 +1531,8 @@ export const updateSellerProfile = async (sellerId, body = {}) => {
         'panNumber',
         'nameOnPan',
         'panImage',
+        'aadharNumber',
+        'aadharImage',
         'gstRegistered',
         'gstNumber',
         'gstLegalName',
@@ -1576,6 +1605,8 @@ export const updateSellerProfile = async (sellerId, body = {}) => {
                     'panNumber',
                     'nameOnPan',
                     'panImage',
+                    'aadharNumber',
+                    'aadharImage',
                     'gstRegistered',
                     'gstNumber',
                     'gstLegalName',

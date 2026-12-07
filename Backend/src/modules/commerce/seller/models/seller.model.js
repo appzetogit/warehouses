@@ -162,6 +162,13 @@ const sellerSchema = new mongoose.Schema(
     nameOnPan: {
       type: String,
     },
+    // Aadhaar is the alternative to PAN at onboarding: a store gives one or both.
+    aadharNumber: {
+      type: String,
+    },
+    aadharImage: {
+      type: String,
+    },
     gstRegistered: {
       type: Boolean,
       default: false,

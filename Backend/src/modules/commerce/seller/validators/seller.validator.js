@@ -75,6 +75,11 @@ const sellerRegisterSchema = z.object({
         .optional()
         .or(z.literal('')),
     nameOnPan: z.string().optional(),
+    aadharNumber: z
+        .string()
+        .transform((v) => v.replace(/\s+/g, ''))
+        .pipe(z.string().regex(/^[0-9]{12}$/, 'Invalid Aadhaar number').or(z.literal('')))
+        .optional(),
     gstRegistered: z
         .string()
         .optional()
@@ -131,6 +136,7 @@ const sellerRegisterSchema = z.object({
     // Allow pre-uploaded image URLs for background upload flow
     profileImage: z.string().optional(),
     panImage: z.string().optional(),
+    aadharImage: z.string().optional(),
     gstImage: z.string().optional(),
     fssaiImage: z.string().optional(),
     menuImages: z.string().optional(), // can be a stringified array
