@@ -3600,6 +3600,14 @@ export async function updateCategory(id, body) {
 export async function deleteCategory(id) {
     if (!id || !mongoose.Types.ObjectId.isValid(id)) return null;
     const categoryObjectId = new mongoose.Types.ObjectId(id);
+    // Deleting a main category left its subcategories pointing at nothing, so
+    // they surfaced as main categories in the apps. Move or delete them first.
+    const subCount = await Category.countDocuments({ parentId: categoryObjectId });
+    if (subCount > 0) {
+        throw new ValidationError(
+            `This category has ${subCount} sub categor${subCount === 1 ? 'y' : 'ies'}. Move or delete them first.`
+        );
+    }
     await Product.updateMany(
         { categoryId: categoryObjectId },
         {
