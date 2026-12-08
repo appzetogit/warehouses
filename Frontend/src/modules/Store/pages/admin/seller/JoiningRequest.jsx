@@ -759,7 +759,7 @@ export default function JoiningRequest() {
                 const approvalStatus = r?.status || (r?.isActive !== false ? "approved" : "pending")
                 const aadharDocumentUrl = typeof r?.aadharImage === "string" ? r.aadharImage : (r?.aadharImage?.url || "")
                 const hasAadharSection = Boolean(r?.aadharNumber || aadharDocumentUrl)
-                const hasFlatDocs = r?.panNumber || r?.panImage || hasAadharSection || r?.accountNumber
+                const hasFlatDocs = r?.panNumber || r?.panImage || hasAadharSection || r?.accountNumber || r?.businessCategories?.length > 0
                 const menuImgList = Array.isArray(r?.menuImages) ? r.menuImages : (r?.onboarding?.step2?.menuImageUrls || [])
                 return (
                 <div className="space-y-6">
@@ -983,6 +983,26 @@ export default function JoiningRequest() {
                                   </a>
                                 </div>
                               )}
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Business categories picked at onboarding */}
+                        {(r?.businessCategories?.length > 0 || r?.businessSubCategories?.length > 0) && (
+                          <div className="bg-slate-50 rounded-lg p-4">
+                            <h5 className="font-semibold text-slate-900 mb-3 flex items-center gap-2">
+                              <FileText className="w-4 h-4" />
+                              Business Categories
+                            </h5>
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+                              <div>
+                                <p className="text-xs text-slate-500 mb-1">Categories</p>
+                                <p className="font-medium text-slate-900">{(r.businessCategories || []).join(", ") || "—"}</p>
+                              </div>
+                              <div>
+                                <p className="text-xs text-slate-500 mb-1">Sub Categories</p>
+                                <p className="font-medium text-slate-900">{(r.businessSubCategories || []).join(", ") || "—"}</p>
+                              </div>
                             </div>
                           </div>
                         )}

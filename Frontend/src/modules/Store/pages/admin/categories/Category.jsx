@@ -59,6 +59,9 @@ export default function Category() {
   const [categories, setCategories] = useState([])
   const [loading, setLoading] = useState(true)
   const [showPendingOnly, setShowPendingOnly] = useState(false)
+  // Categories (top level) and Sub Categories are listed separately.
+  const [levelTab, setLevelTab] = useState("main")
+  const [parentFilter, setParentFilter] = useState("")
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState(null)
   const [zones, setZones] = useState([])
@@ -160,10 +163,22 @@ export default function Category() {
     return () => window.clearTimeout(timer)
   }, [searchQuery, showPendingOnly])
 
+  const mainCount = useMemo(() => categories.filter((c) => !c?.parentId).length, [categories])
+  const subCount = categories.length - mainCount
+  const mainCategoryOptions = useMemo(
+    () => allCategories.filter((c) => !c?.parentId).sort((a, b) => (a?.sortOrder || 0) - (b?.sortOrder || 0)),
+    [allCategories]
+  )
+
   const filteredCategories = useMemo(() => {
     const query = String(searchQuery || "").trim().toLowerCase()
-    if (!query) return categories
-    return categories.filter((category) => {
+    const levelled = categories.filter((category) =>
+      levelTab === "main"
+        ? !category?.parentId
+        : Boolean(category?.parentId) && (!parentFilter || refId(category.parentId) === parentFilter)
+    )
+    if (!query) return levelled
+    return levelled.filter((category) => {
       const creator = category?.createdBySeller?.name || category?.seller?.name || ""
       return (
         String(category?.name || "").toLowerCase().includes(query) ||
@@ -171,7 +186,7 @@ export default function Category() {
         String(category?.id || "").toLowerCase().includes(query)
       )
     })
-  }, [categories, searchQuery])
+  }, [categories, searchQuery, levelTab, parentFilter])
 
   const fetchCategories = async () => {
     try {
@@ -213,7 +228,8 @@ export default function Category() {
   const handleAddNew = () => {
     if (!ensureActionAccess("create")) return
     setEditingCategory(null)
-    setFormData(defaultFormData)
+    // In Sub Categories, a new one starts under the filtered parent.
+    setFormData(levelTab === "sub" && parentFilter ? { ...defaultFormData, parentId: parentFilter } : defaultFormData)
     setSelectedImageFile(null)
     setImagePreview(null)
     setIsModalOpen(true)
@@ -461,7 +477,7 @@ export default function Category() {
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">Categories</h1>
+            <h1 className="text-2xl font-bold text-slate-900">{levelTab === "main" ? "Categories" : "Sub Categories"}</h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-500">
               Seller-created categories now move through approval, rejection, and optional globalization before every
               seller can use them.
@@ -469,6 +485,20 @@ export default function Category() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
+            {levelTab === "sub" && (
+              <select
+                value={parentFilter}
+                onChange={(event) => setParentFilter(event.target.value)}
+                className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-900"
+              >
+                <option value="">All categories</option>
+                {mainCategoryOptions.map((c) => (
+                  <option key={resolveCategoryId(c)} value={resolveCategoryId(c)}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <div className="flex items-center gap-2 rounded-full border border-slate-200 p-1">
               <button
                 type="button"
@@ -511,10 +541,28 @@ export default function Category() {
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white"
             >
               <Plus className="h-4 w-4" />
-              Add Category
+              {levelTab === "main" ? "Add Category" : "Add Sub Category"}
             </button>
           </div>
         </div>
+      </div>
+
+      <div className="mb-4 flex gap-2">
+        {[
+          ["main", "Categories", mainCount],
+          ["sub", "Sub Categories", subCount],
+        ].map(([key, label, count]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setLevelTab(key)}
+            className={`rounded-xl px-5 py-2.5 text-sm font-semibold ${
+              levelTab === key ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700"
+            }`}
+          >
+            {label} <span className="ml-1 opacity-70">({count})</span>
+          </button>
+        ))}
       </div>
 
       <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -522,7 +570,7 @@ export default function Category() {
           <table className="min-w-full table-fixed">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th className="w-[25%] px-5 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Category</th>
+                <th className="w-[25%] px-5 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">{levelTab === "main" ? "Category" : "Sub Category"}</th>
                 <th className="w-[17%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Owner</th>
                 <th className="w-[12%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Zone</th>
                 <th className="w-[8%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Commission</th>
