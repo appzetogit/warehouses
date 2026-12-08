@@ -137,6 +137,11 @@ const sellerRegisterSchema = z.object({
     profileImage: z.string().optional(),
     panImage: z.string().optional(),
     aadharImage: z.string().optional(),
+    // Comma-separated in multipart; stored as lists.
+    businessCategories: z.string().optional()
+        .transform((v) => (v ? [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 50) : [])),
+    businessSubCategories: z.string().optional()
+        .transform((v) => (v ? [...new Set(v.split(',').map((s) => s.trim()).filter(Boolean))].slice(0, 200) : [])),
     gstImage: z.string().optional(),
     fssaiImage: z.string().optional(),
     menuImages: z.string().optional(), // can be a stringified array

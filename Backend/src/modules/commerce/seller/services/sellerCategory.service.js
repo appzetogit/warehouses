@@ -174,8 +174,11 @@ export async function listPublicCategories(query = {}) {
     // straight away; its page shows an empty state until products arrive.
     // Subcategories still need an approved product, so menus aren't padded with
     // dead links.
+    // `includeEmpty=true` (seller onboarding) lists every active subcategory,
+    // products or not: a new store picks what it will sell before it has any.
+    const includeEmpty = String(query.includeEmpty || '') === 'true';
     const filter = {
-        $or: [{ _id: { $in: approvedCategoryIds } }, { parentId: null }],
+        ...(includeEmpty ? {} : { $or: [{ _id: { $in: approvedCategoryIds } }, { parentId: null }] }),
         isActive: true,
         $and: [{ $or: GLOBAL_CATEGORY_FILTER }, { $or: APPROVED_CATEGORY_FILTER }]
     };

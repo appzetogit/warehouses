@@ -169,6 +169,16 @@ const sellerSchema = new mongoose.Schema(
     aadharImage: {
       type: String,
     },
+    // Catalog category names the store said it sells, picked at onboarding:
+    // main categories (Men, Women…) and their subcategories.
+    businessCategories: {
+      type: [String],
+      default: undefined,
+    },
+    businessSubCategories: {
+      type: [String],
+      default: undefined,
+    },
     gstRegistered: {
       type: Boolean,
       default: false,
