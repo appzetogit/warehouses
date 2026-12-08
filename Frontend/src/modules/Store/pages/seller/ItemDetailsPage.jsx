@@ -104,7 +104,9 @@ export default function ItemDetailsPage() {
   const [itemDescription, setItemDescription] = useState("")
   const [foodType, setFoodType] = useState(null)
   const [basePrice, setBasePrice] = useState("")
-  const [otherPrice, setOtherPrice] = useState("")
+  // Printed MRP, shown struck through next to the selling price (as in the
+  // seller app). Saved as `mrp`; the server refuses a price above it.
+  const [mrpPrice, setMrpPrice] = useState("")
   const [variants, setVariants] = useState([])
   const [preparationTime, setPreparationTime] = useState("")
   const [gst, setGst] = useState("5.0")
@@ -195,7 +197,10 @@ export default function ItemDetailsPage() {
     const itemVariants = fullItemVariants(item)
     setVariants(itemVariants.map((v) => createVariantDraft(v)))
     setBasePrice(itemVariants.length === 0 ? item.price?.toString() || "" : "")
-    setOtherPrice(itemVariants.length === 0 ? item.otherPrice?.toString() || "" : "")
+    // Items saved from the old web form kept their struck-through price in
+    // `otherPrice`; show it as the MRP so the next save moves it across.
+    const savedMrp = Number(item.mrp) > 0 ? Number(item.mrp) : Number(item.otherPrice) > 0 ? Number(item.otherPrice) : 0
+    setMrpPrice(savedMrp > 0 ? String(savedMrp) : "")
     setPreparationTime(item.preparationTime || "")
     setGst(item.gst?.toString() || "5.0")
     setIsRecommended(item.isRecommended || false)
@@ -723,22 +728,20 @@ export default function ItemDetailsPage() {
       const hasVariants = variantPayload.length > 0
       const parsedBasePrice = Number(basePrice)
       if (!hasVariants && (!Number.isFinite(parsedBasePrice) || parsedBasePrice < 0)) {
-        toast.error("Please enter a valid base price")
+        toast.error("Please enter a valid selling price")
         setUploadingImages(false)
         return
       }
 
-      const parsedOtherPrice = Number(otherPrice) || 0
-      if (
-        !hasVariants &&
-        Number.isFinite(parsedOtherPrice) &&
-        parsedOtherPrice > 0 &&
-        parsedOtherPrice <= parsedBasePrice
-      ) {
-        toast.error("Other platform price should be greater than your selling price")
+      const parsedMrp = Number(mrpPrice) || 0
+      if (!hasVariants && parsedMrp > 0 && parsedBasePrice > parsedMrp) {
+        toast.error("Selling price cannot be more than the MRP")
         setUploadingImages(false)
         return
       }
+      // As in the seller app, the MRP applies with or without variants (the
+      // server checks every variant price against it). Empty clears it.
+      const mrpPayload = parsedMrp > 0 ? parsedMrp : null
 
       // Create/update Product in DB (single call per explicit Save; no autosave spam)
       let itemId
@@ -747,7 +750,8 @@ export default function ItemDetailsPage() {
           name: itemName.trim(),
           description: itemDescription.trim(),
           price: hasVariants ? undefined : parsedBasePrice,
-          otherPrice: hasVariants ? 0 : parsedOtherPrice,
+          otherPrice: 0,
+          mrp: mrpPayload,
           variants: variantPayload,
           channels: { quick: effectiveProdChannels.quick, shop: effectiveProdChannels.shop },
           stock: channelDraftToPayload(prodStock),
@@ -776,7 +780,8 @@ export default function ItemDetailsPage() {
           name: itemName.trim(),
           description: itemDescription.trim(),
           price: hasVariants ? undefined : parsedBasePrice,
-          otherPrice: hasVariants ? 0 : parsedOtherPrice,
+          otherPrice: 0,
+          mrp: mrpPayload,
           variants: variantPayload,
           channels: { quick: effectiveProdChannels.quick, shop: effectiveProdChannels.shop },
           stock: channelDraftToPayload(prodStock),
@@ -1175,10 +1180,10 @@ export default function ItemDetailsPage() {
               Item price
             </label>
             <div className="space-y-3">
-              {variants.length === 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {variants.length === 0 ? (
                   <div className="relative">
-                    <label className="block text-xs text-gray-600 mb-1">Base price</label>
+                    <label className="block text-xs text-gray-600 mb-1">Selling price</label>
                     <div className="relative">
                       <input
                         type="text"
@@ -1205,31 +1210,33 @@ export default function ItemDetailsPage() {
                       </button>
                     </div>
                   </div>
+                ) : null}
+                <div className="relative">
+                  <label className="block text-xs text-gray-600 mb-1">MRP (Optional)</label>
                   <div className="relative">
-                    <label className="block text-xs text-gray-600 mb-1">Other platform price (Optional)</label>
-                    <div className="relative">
-                      <input
-                        type="text"
-                        value={otherPrice}
-                        onChange={(e) => {
-                          const value = e.target.value.replace(/[\u20B9\s,]/g, '').replace(/[^0-9.]/g, '')
-                          const parts = value.split('.')
-                          const cleanedValue = parts.length > 2
-                            ? parts[0] + '.' + parts.slice(1).join('')
-                            : value
-                          setOtherPrice(cleanedValue)
-                        }}
-                        placeholder="Price on other apps"
-                        className="w-full pl-8 pr-3 py-3 border border-gray-300 rounded-lg text-sm text-gray-900 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      />
-                      <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-600">{"\u20B9"}</span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-gray-500">
-                      Shown with a strikethrough next to your selling price when higher.
-                    </p>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={mrpPrice}
+                      onChange={(e) => {
+                        const value = e.target.value.replace(/[\u20B9\s,]/g, '').replace(/[^0-9.]/g, '')
+                        const parts = value.split('.')
+                        const cleanedValue = parts.length > 2
+                          ? parts[0] + '.' + parts.slice(1).join('')
+                          : value
+                        setMrpPrice(cleanedValue)
+                      }}
+                      placeholder="Printed MRP"
+                      className="w-full pl-8 pr-3 py-3 border border-gray-300 rounded-lg text-sm text-gray-900 bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    />
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-gray-600">{"\u20B9"}</span>
                   </div>
+                  <p className="mt-1 text-[11px] text-gray-500">
+                    Shown crossed out next to your selling price. The selling price cannot be above it.
+                  </p>
                 </div>
-              ) : (
+              </div>
+              {variants.length === 0 ? null : (
                 <div className="rounded-lg border border-orange-100 bg-orange-50 px-3 py-2 text-sm text-orange-700">
                   Customers will see the lowest variant price first.
                 </div>
@@ -1255,7 +1262,6 @@ export default function ItemDetailsPage() {
                   productChannels={effectiveProdChannels}
                   approvedChannels={approvedChannels}
                   uploadImage={uploadSellerImage}
-                  showOtherPrice
                 />
               </div>
 
