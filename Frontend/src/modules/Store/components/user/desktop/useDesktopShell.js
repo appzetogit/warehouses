@@ -87,13 +87,16 @@ export function usePublicCategories(zoneId) {
         // rather than a new subcategory jumping ahead of everything.
         const byId = new Map(items.map((c) => [c.id, c]))
         const rootOf = (c) => (c.parentId && byId.has(c.parentId) ? byId.get(c.parentId) : c)
+        // 0 is what a category gets when the admin never placed it; those go
+        // after the ones the admin did number, so Men, Women, Kids lead.
+        const rank = (c) => (c.sortOrder > 0 ? c.sortOrder : Number.MAX_SAFE_INTEGER)
         items.sort((a, b) => {
           const ra = rootOf(a)
           const rb = rootOf(b)
-          if (ra !== rb) return ra.sortOrder - rb.sortOrder || ra.order - rb.order
+          if (ra !== rb) return rank(ra) - rank(rb) || ra.order - rb.order
           if (a === ra) return -1
           if (b === rb) return 1
-          return a.sortOrder - b.sortOrder || a.order - b.order
+          return rank(a) - rank(b) || a.order - b.order
         })
         categoriesCache.set(key, items)
         if (alive) {

@@ -1731,6 +1731,10 @@ export const sellerAPI = {
     apiClient.patch(`/seller/products/${String(id)}`, body ?? {}, {
       contextModule: "seller",
     }),
+  deleteProduct: (id) =>
+    apiClient.delete(`/seller/products/${String(id)}`, {
+      contextModule: "seller",
+    }),
   /** Bulk stock: up to 500 `{ itemId, channel: 'quick'|'shop', qty, variantId? }` (absolute count for that channel). */
   updateStock: (items) =>
     apiClient.patch("/seller/products/stock", { items }, { contextModule: "seller" }),

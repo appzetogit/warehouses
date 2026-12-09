@@ -230,6 +230,14 @@ function ImagesCell({ variant, onRemove, onUpload, uploading, busy, canUpload, m
  *   existing variant photos are shown and can be removed, but not added.
  * - `showOtherPrice`: adds the optional "other platform price" per variant.
  */
+// One-tap sizes: clothes in letters, jeans and trousers in waist numbers.
+const SIZE_PRESETS = [
+  { label: "Letter sizes", values: ["XS", "S", "M", "L", "XL", "XXL"] },
+  { label: "Number sizes", values: ["26", "28", "30", "32", "34", "36", "38", "40", "42", "44"] },
+]
+const splitValues = (text) => String(text || "").split(",").map((v) => v.trim()).filter(Boolean)
+const isSizeName = (name) => /^s*sizes*$/i.test(String(name || ""))
+
 export default function VariantMatrixEditor({
   categoryId,
   variants = [],
@@ -526,6 +534,7 @@ export default function VariantMatrixEditor({
                 </button>
               </div>
             ))}
+            <SizePresets freeOptions={freeOptions} setFreeOptions={setFreeOptions} />
             <button
               type="button"
               onClick={() => setFreeOptions((prev) => [...prev, { name: "", values: "" }])}
@@ -725,6 +734,68 @@ export default function VariantMatrixEditor({
       ) : (
         <p className="text-sm text-slate-500">No variants added. This product will use the single base price.</p>
       )}
+    </div>
+  )
+}
+
+/** Size chips under the free-text options. Tapping one adds it to (or takes it
+ *  out of) the "Size" option, creating that option when there is none. */
+function SizePresets({ freeOptions, setFreeOptions }) {
+  const sizeRow = freeOptions.find((o) => isSizeName(o.name))
+  const chosen = new Set(splitValues(sizeRow?.values).map((v) => v.toUpperCase()))
+
+  const update = (fn) =>
+    setFreeOptions((prev) => {
+      let idx = prev.findIndex((o) => isSizeName(o.name))
+      let next = prev
+      if (idx < 0) {
+        idx = prev.findIndex((o) => !o.name.trim() && !o.values.trim())
+        if (idx < 0) {
+          next = [...prev, { name: "Size", values: "" }]
+          idx = next.length - 1
+        } else {
+          next = prev.map((o, j) => (j === idx ? { ...o, name: "Size" } : o))
+        }
+      }
+      const values = fn(splitValues(next[idx].values))
+      return next.map((o, j) => (j === idx ? { ...o, values: values.join(", ") } : o))
+    })
+
+  const toggle = (value) =>
+    update((list) =>
+      list.some((v) => v.toUpperCase() === value)
+        ? list.filter((v) => v.toUpperCase() !== value)
+        : [...list, value],
+    )
+  const addAll = (values) =>
+    update((list) => [...list, ...values.filter((v) => !list.some((x) => x.toUpperCase() === v))])
+
+  return (
+    <div className="space-y-2 rounded-md bg-slate-50 p-2">
+      {SIZE_PRESETS.map((group) => (
+        <div key={group.label} className="flex flex-wrap items-center gap-1.5">
+          <span className="w-24 shrink-0 text-xs font-semibold text-slate-600">{group.label}</span>
+          {group.values.map((v) => {
+            const on = chosen.has(v)
+            return (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={on}
+                onClick={() => toggle(v)}
+                className={`min-w-[2.25rem] rounded-full border px-2.5 py-1 text-xs font-medium ${
+                  on ? "border-slate-900 bg-slate-900 text-white" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-100"
+                }`}
+              >
+                {v}
+              </button>
+            )
+          })}
+          <button type="button" onClick={() => addAll(group.values)} className="ml-1 text-xs font-semibold text-blue-600">
+            All
+          </button>
+        </div>
+      ))}
     </div>
   )
 }

@@ -820,10 +820,22 @@ export default function ItemDetailsPage() {
     }
   }
 
-  const handleDelete = () => {
-    // Delete logic here
-    debugLog("Deleting item:", id)
-    goBack()
+  const [deleting, setDeleting] = useState(false)
+  const handleDelete = async () => {
+    const itemId = String(itemData?.id || itemData?._id || id || "")
+    if (!itemId || deleting) return
+    const label = itemName.trim() || "this product"
+    if (!window.confirm(`Delete "${label}"? This cannot be undone.`)) return
+    setDeleting(true)
+    try {
+      await sellerAPI.deleteProduct(itemId)
+      toast.success("Product deleted")
+      goBack()
+    } catch (error) {
+      toast.error(error.response?.data?.message || error.message || "Could not delete the product. Please try again.")
+    } finally {
+      setDeleting(false)
+    }
   }
 
   return (
@@ -1367,9 +1379,10 @@ export default function ItemDetailsPage() {
           {!isNewItem && (
             <button
               onClick={handleDelete}
-              className="flex-1 py-3 px-4 border border-black rounded-lg text-sm font-semibold text-black bg-white hover:bg-gray-50 transition-colors md:flex-none md:min-w-[140px]"
+              disabled={deleting}
+              className="flex-1 disabled:opacity-60 py-3 px-4 border border-black rounded-lg text-sm font-semibold text-black bg-white hover:bg-gray-50 transition-colors md:flex-none md:min-w-[140px]"
             >
-              Delete
+              {deleting ? "Deleting…" : "Delete"}
             </button>
           )}
           <button
