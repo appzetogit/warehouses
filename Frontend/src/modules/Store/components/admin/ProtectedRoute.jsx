@@ -26,7 +26,10 @@ export default function ProtectedRoute({ children }) {
         return
       }
 
-      if (isMounted) setStatus("checking")
+      // Only the first check blanks the screen. Later ones (every sidebar
+      // click) run in the background, so the panel stays mounted instead of
+      // being torn down and rebuilt, which made each click look like a reload.
+      if (isMounted) setStatus((prev) => (prev === "ok" ? prev : "checking"))
 
       const accessToken = await ensureValidAccessToken("admin")
       if (!accessToken) {

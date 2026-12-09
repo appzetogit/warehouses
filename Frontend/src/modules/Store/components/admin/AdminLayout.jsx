@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react"
+import { Suspense, useState, useEffect, useRef } from "react"
 import { Outlet, useLocation } from "react-router-dom"
 import AdminSidebar from "./AdminSidebar"
 import AdminNavbar from "./AdminNavbar"
@@ -8,6 +8,15 @@ const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
 
+
+function PageLoading() {
+  return (
+    <div className="flex h-full min-h-[50vh] items-center justify-center" role="status" aria-live="polite">
+      <span className="h-8 w-8 animate-spin rounded-full border-[3px] border-slate-300 border-t-slate-700" />
+      <span className="sr-only">Loading…</span>
+    </div>
+  )
+}
 
 export default function AdminLayout() {
   const location = useLocation();
@@ -95,7 +104,12 @@ export default function AdminLayout() {
           ref={mainContentRef}
           className="flex-1 min-h-0 w-full max-w-full overflow-x-hidden overflow-y-auto bg-neutral-100"
         >
-          <Outlet />
+          {/* Pages load on first visit. Waiting here keeps the sidebar and top
+              bar on screen; without it the router's outer fallback replaced the
+              whole panel, so every first click looked like a page reload. */}
+          <Suspense fallback={<PageLoading />}>
+            <Outlet />
+          </Suspense>
         </main>
       </div>
     </div>
