@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Product } from '../../admin/models/product.model.js';
 import { Category } from '../../admin/models/category.model.js';
+import { descendantsInList } from '../../shared/categoryDepth.js';
 import { Seller } from '../models/seller.model.js';
 import { getProductDisplayOtherPrice, getProductDisplayPrice, serializeProductVariants } from '../../admin/services/productVariant.service.js';
 import { restoreExpiredProductAvailability } from './productAvailability.service.js';
@@ -45,11 +46,7 @@ const resolveCategoryBranch = async (categorySlug) => {
     if (!matches.length) return null;
 
     const matchedIds = new Set(matches.map((category) => String(category._id)));
-    const branch = categories.filter(
-        (category) =>
-            matchedIds.has(String(category._id)) ||
-            (category.parentId && matchedIds.has(String(category.parentId)))
-    );
+    const branch = descendantsInList(categories, matchedIds);
 
     return {
         ids: branch.map((category) => category._id),

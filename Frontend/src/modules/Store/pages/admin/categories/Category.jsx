@@ -31,6 +31,7 @@ const defaultFormData = {
 }
 
 const refId = (value) => String(value?._id || value?.id || value || "").trim()
+const LEVEL_LABELS = { main: "Categories", sub: "Sub Categories", type: "Product Types" }
 
 const commissionText = (value) =>
   value === null || value === undefined || value === "" ? "Inherit" : `${Number(value)}%`
@@ -145,16 +146,64 @@ export default function Category() {
     [attributeSets]
   )
 
-  // Two levels only: a parent must be top level, and a category that already
-  // has subcategories cannot get a parent itself.
+  // Three levels: Category > Sub Category > Product Type.
+  const byIdAll = useMemo(() => new Map(allCategories.map((c) => [resolveCategoryId(c), c])), [allCategories])
+  // 1 = category, 2 = sub category, 3 = product type.
+  const depthOf = (category) => {
+    let depth = 1
+    let cur = category
+    const seen = new Set()
+    while (cur?.parentId && depth < 4) {
+      const pid = refId(cur.parentId)
+      if (seen.has(pid)) break
+      seen.add(pid)
+      depth += 1
+      cur = byIdAll.get(pid)
+      if (!cur) break
+    }
+    return depth
+  }
+  // "Men › Jeans and Trousers" for pickers and list rows.
+  const pathOf = (category) => {
+    const names = []
+    let cur = category
+    for (let i = 0; cur && i < 3; i += 1) {
+      names.unshift(cur?.name || "")
+      cur = cur?.parentId ? byIdAll.get(refId(cur.parentId)) : null
+    }
+    return names.filter(Boolean).join(" › ")
+  }
+
   const editingId = resolveCategoryId(editingCategory)
-  const parentOptions = useMemo(
-    () => allCategories.filter((c) => !c?.parentId && resolveCategoryId(c) !== editingId),
-    [allCategories, editingId]
-  )
-  const editingHasChildren = Boolean(
-    editingId && allCategories.some((c) => refId(c?.parentId) === editingId)
-  )
+  // Levels in the branch being edited, counting itself (1, 2 or 3).
+  const editingHeight = useMemo(() => {
+    if (!editingId) return 1
+    const kids = allCategories.filter((c) => refId(c?.parentId) === editingId)
+    if (!kids.length) return 1
+    const kidIds = new Set(kids.map(resolveCategoryId))
+    return allCategories.some((c) => kidIds.has(refId(c?.parentId))) ? 3 : 2
+  }, [allCategories, editingId])
+  const editingHasChildren = editingHeight > 1
+  // A parent may be a category or a sub category, as long as the branch being
+  // edited still fits in three levels and never goes under itself.
+  const parentOptions = useMemo(() => {
+    const isInsideEditing = (c) => {
+      let cur = c
+      for (let i = 0; cur && i < 4; i += 1) {
+        if (resolveCategoryId(cur) === editingId) return true
+        cur = cur?.parentId ? byIdAll.get(refId(cur.parentId)) : null
+      }
+      return false
+    }
+    return allCategories
+      .filter((c) => {
+        const d = depthOf(c)
+        if (d + editingHeight > 3) return false
+        return !(editingId && isInsideEditing(c))
+      })
+      .map((c) => ({ c, label: pathOf(c), depth: depthOf(c) }))
+      .sort((a, b) => a.label.localeCompare(b.label))
+  }, [allCategories, editingId, editingHeight, byIdAll])
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -163,20 +212,37 @@ export default function Category() {
     return () => window.clearTimeout(timer)
   }, [searchQuery, showPendingOnly])
 
-  const mainCount = useMemo(() => categories.filter((c) => !c?.parentId).length, [categories])
-  const subCount = categories.length - mainCount
-  const mainCategoryOptions = useMemo(
-    () => allCategories.filter((c) => !c?.parentId).sort((a, b) => (a?.sortOrder || 0) - (b?.sortOrder || 0)),
-    [allCategories]
+  const LEVEL_DEPTH = { main: 1, sub: 2, type: 3 }
+  const levelCounts = useMemo(() => {
+    const counts = { main: 0, sub: 0, type: 0 }
+    for (const c of categories) {
+      const d = depthOf(c)
+      counts[d >= 3 ? "type" : d === 2 ? "sub" : "main"] += 1
+    }
+    return counts
+  }, [categories, byIdAll])
+  // The parent filter: main categories on Sub Categories, sub categories on Product Types.
+  const filterParentOptions = useMemo(
+    () =>
+      allCategories
+        .filter((c) => depthOf(c) === (levelTab === "type" ? 2 : 1))
+        .map((c) => ({ c, label: pathOf(c) }))
+        .sort((a, b) => (levelTab === "type" ? a.label.localeCompare(b.label) : (a.c?.sortOrder || 0) - (b.c?.sortOrder || 0))),
+    [allCategories, levelTab, byIdAll]
   )
+  const switchLevel = (key) => {
+    setLevelTab(key)
+    setParentFilter("")
+  }
 
   const filteredCategories = useMemo(() => {
     const query = String(searchQuery || "").trim().toLowerCase()
-    const levelled = categories.filter((category) =>
-      levelTab === "main"
-        ? !category?.parentId
-        : Boolean(category?.parentId) && (!parentFilter || refId(category.parentId) === parentFilter)
-    )
+    const want = LEVEL_DEPTH[levelTab] || 1
+    const levelled = categories.filter((category) => {
+      const d = Math.min(depthOf(category), 3)
+      if (d !== want) return false
+      return want === 1 || !parentFilter || refId(category.parentId) === parentFilter
+    })
     if (!query) return levelled
     return levelled.filter((category) => {
       const creator = category?.createdBySeller?.name || category?.seller?.name || ""
@@ -186,7 +252,7 @@ export default function Category() {
         String(category?.id || "").toLowerCase().includes(query)
       )
     })
-  }, [categories, searchQuery, levelTab, parentFilter])
+  }, [categories, searchQuery, levelTab, parentFilter, byIdAll])
 
   const fetchCategories = async () => {
     try {
@@ -228,8 +294,8 @@ export default function Category() {
   const handleAddNew = () => {
     if (!ensureActionAccess("create")) return
     setEditingCategory(null)
-    // In Sub Categories, a new one starts under the filtered parent.
-    setFormData(levelTab === "sub" && parentFilter ? { ...defaultFormData, parentId: parentFilter } : defaultFormData)
+    // In Sub Categories and Product Types, a new one starts under the filtered parent.
+    setFormData(levelTab !== "main" && parentFilter ? { ...defaultFormData, parentId: parentFilter } : defaultFormData)
     setSelectedImageFile(null)
     setImagePreview(null)
     setIsModalOpen(true)
@@ -477,7 +543,7 @@ export default function Category() {
       <div className="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-2xl font-bold text-slate-900">{levelTab === "main" ? "Categories" : "Sub Categories"}</h1>
+            <h1 className="text-2xl font-bold text-slate-900">{LEVEL_LABELS[levelTab]}</h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-500">
               Seller-created categories now move through approval, rejection, and optional globalization before every
               seller can use them.
@@ -485,16 +551,16 @@ export default function Category() {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {levelTab === "sub" && (
+            {levelTab !== "main" && (
               <select
                 value={parentFilter}
                 onChange={(event) => setParentFilter(event.target.value)}
                 className="rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-slate-900"
               >
-                <option value="">All categories</option>
-                {mainCategoryOptions.map((c) => (
+                <option value="">{levelTab === "type" ? "All sub categories" : "All categories"}</option>
+                {filterParentOptions.map(({ c, label }) => (
                   <option key={resolveCategoryId(c)} value={resolveCategoryId(c)}>
-                    {c.name}
+                    {label}
                   </option>
                 ))}
               </select>
@@ -541,7 +607,7 @@ export default function Category() {
               className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium text-white"
             >
               <Plus className="h-4 w-4" />
-              {levelTab === "main" ? "Add Category" : "Add Sub Category"}
+              {levelTab === "main" ? "Add Category" : levelTab === "sub" ? "Add Sub Category" : "Add Product Type"}
             </button>
           </div>
         </div>
@@ -549,13 +615,14 @@ export default function Category() {
 
       <div className="mb-4 flex gap-2">
         {[
-          ["main", "Categories", mainCount],
-          ["sub", "Sub Categories", subCount],
+          ["main", "Categories", levelCounts.main],
+          ["sub", "Sub Categories", levelCounts.sub],
+          ["type", "Product Types", levelCounts.type],
         ].map(([key, label, count]) => (
           <button
             key={key}
             type="button"
-            onClick={() => setLevelTab(key)}
+            onClick={() => switchLevel(key)}
             className={`rounded-xl px-5 py-2.5 text-sm font-semibold ${
               levelTab === key ? "bg-slate-900 text-white" : "border border-slate-200 bg-white text-slate-700"
             }`}
@@ -570,7 +637,7 @@ export default function Category() {
           <table className="min-w-full table-fixed">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th className="w-[25%] px-5 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">{levelTab === "main" ? "Category" : "Sub Category"}</th>
+                <th className="w-[25%] px-5 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">{levelTab === "main" ? "Category" : levelTab === "sub" ? "Sub Category" : "Product Type"}</th>
                 <th className="w-[17%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Owner</th>
                 <th className="w-[12%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Zone</th>
                 <th className="w-[8%] px-4 py-4 text-left text-[11px] font-bold uppercase tracking-wider text-slate-600">Commission</th>
@@ -625,7 +692,7 @@ export default function Category() {
                             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                               <span>
                                 {category?.parentId
-                                  ? `Under: ${categoryNameById.get(refId(category.parentId)) || "Unknown parent"}`
+                                  ? `Under: ${pathOf(byIdAll.get(refId(category.parentId))) || categoryNameById.get(refId(category.parentId)) || "Unknown parent"}`
                                   : "Top level"}
                               </span>
                               <span className="text-slate-300">•</span>
@@ -817,21 +884,24 @@ export default function Category() {
                           <label className="mb-2 block text-sm font-medium text-slate-700">Parent category</label>
                           <select
                             value={formData.parentId}
-                            disabled={editingHasChildren}
+                            disabled={editingHeight >= 3}
                             onChange={(event) => setFormData((prev) => ({ ...prev, parentId: event.target.value }))}
                             className="w-full rounded-xl border border-slate-300 bg-white px-4 py-3 outline-none focus:border-slate-900 disabled:bg-slate-50"
                           >
                             <option value="">None (top level)</option>
-                            {parentOptions.map((c) => (
+                            {parentOptions.map(({ c, label, depth }) => (
                               <option key={resolveCategoryId(c)} value={resolveCategoryId(c)}>
-                                {c?.name || resolveCategoryId(c)}
+                                {label || resolveCategoryId(c)}
+                                {depth === 2 ? "  (makes this a product type)" : ""}
                               </option>
                             ))}
                           </select>
                           <p className="mt-1 text-xs text-slate-500">
-                            {editingHasChildren
-                              ? "This category has subcategories, so it stays top level."
-                              : "Categories go two levels deep: only top-level categories can be parents."}
+                            {editingHeight >= 3
+                              ? "This category has sub categories with product types, so it stays top level."
+                              : editingHasChildren
+                                ? "This has sub categories, so it can only go under a main category."
+                                : "Pick a category to make a sub category, or a sub category to make a product type (3 levels at most)."}
                           </p>
                         </div>
 

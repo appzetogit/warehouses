@@ -161,9 +161,31 @@ test('category list shows parent, attribute set and FSSAI flag', async () => {
     assert.equal(String(row.attributeSetId), setId);
     assert.equal(row.requiresFssai, true);
 
-    // Two levels only: the child cannot be a parent.
-    const deeper = await call('POST', '/admin/categories', { as: adminToken, body: { name: 'Gaps Grandchild', parentId: childId } });
-    assert.equal(deeper.status, 400);
+    // Three levels: Category > Sub category > Product type, and no deeper.
+    const type = ok(
+        await call('POST', '/admin/categories', { as: adminToken, body: { name: 'Gaps Grandchild', parentId: childId } }),
+        'product type',
+        201,
+    );
+    const typeId = String(type.category?._id || type._id);
+    const tooDeep = await call('POST', '/admin/categories', { as: adminToken, body: { name: 'Gaps Too Deep', parentId: typeId } });
+    assert.equal(tooDeep.status, 400);
+
+    // The parent cannot move under its own product type, and a branch three
+    // levels tall cannot go under anything.
+    const loop = await call('PATCH', `/admin/categories/${parentId}`, { as: adminToken, body: { parentId: typeId } });
+    assert.equal(loop.status, 400);
+    const other = ok(await call('POST', '/admin/categories', { as: adminToken, body: { name: 'Gaps Other' } }), 'other', 201);
+    const tall = await call('PATCH', `/admin/categories/${parentId}`, {
+        as: adminToken,
+        body: { parentId: String(other.category?._id || other._id) },
+    });
+    assert.equal(tall.status, 400);
+
+    // Browsing the main category reaches the product type's products.
+    const { categoryIdsWithDescendants } = await import('../src/modules/commerce/shared/categoryDepth.js');
+    const branch = (await categoryIdsWithDescendants(parentId)).map(String);
+    assert.deepEqual(new Set(branch), new Set([parentId, childId, typeId]));
 });
 
 /* ------------------------------------------------------ 3. Bulk approve */

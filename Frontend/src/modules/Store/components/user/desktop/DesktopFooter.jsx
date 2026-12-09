@@ -66,7 +66,13 @@ export default function DesktopFooter() {
   const phone = supportPhone || BRAND_CONTACT.phone
   const address = String(settings?.address || settings?.companyAddress || "").trim() || BRAND_CONTACT.address
   // Subcategories that have products (the list only holds those), Women's first.
-  const footerCategories = categories.filter((c) => c.parentId).slice(0, 6)
+  // Second level only, so product types don't crowd out sub categories.
+  const footerCategories = categories
+    .filter((c) => {
+      const parent = c.parentId && categories.find((p) => p.id === c.parentId)
+      return parent && !parent.parentId
+    })
+    .slice(0, 6)
 
   return (
     <footer className="wh-desktop font-app mt-8">

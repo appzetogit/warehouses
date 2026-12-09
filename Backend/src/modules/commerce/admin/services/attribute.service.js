@@ -149,12 +149,19 @@ export async function deleteAttributeSet(id) {
 /** A category and its parent: a subcategory inherits the set and the FSSAI rule. */
 async function categoryChain(categoryId) {
     if (!categoryId || !mongoose.Types.ObjectId.isValid(String(categoryId))) return [];
-    const category = await Category.findById(categoryId).select('name parentId attributeSetId requiresFssai').lean();
-    if (!category) return [];
-    const parent = category.parentId
-        ? await Category.findById(category.parentId).select('name attributeSetId requiresFssai').lean()
-        : null;
-    return parent ? [category, parent] : [category];
+    // The category, then its parent, then the grandparent (a product type
+    // inherits from its sub category, which inherits from the main category).
+    const chain = [];
+    const seen = new Set();
+    let cur = await Category.findById(categoryId).select('name parentId attributeSetId requiresFssai').lean();
+    while (cur && chain.length < 3 && !seen.has(String(cur._id))) {
+        seen.add(String(cur._id));
+        chain.push(cur);
+        cur = cur.parentId
+            ? await Category.findById(cur.parentId).select('name parentId attributeSetId requiresFssai').lean()
+            : null;
+    }
+    return chain;
 }
 
 /** The attributes that apply to a category (its own set, else its parent's), active ones only. */

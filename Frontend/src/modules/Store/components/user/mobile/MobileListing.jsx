@@ -136,8 +136,15 @@ export default function MobileListing({ categorySlug = "", q = "", minDiscount =
     () => (categorySlug && categorySlug !== "all" ? findCategoryBySlug(categories, categorySlug) : null),
     [categories, categorySlug],
   )
-  const parent = current?.parentId ? categories.find((c) => c.id === current.parentId) : current
-  const chips = parent ? categories.filter((c) => c.parentId === parent.id) : []
+  // A category with its own children (a main category, or a sub category with
+  // product types) shows them; otherwise its siblings under its parent.
+  const ownChildren = current ? categories.filter((c) => c.parentId === current.id) : []
+  const parent = ownChildren.length
+    ? current
+    : current?.parentId
+      ? categories.find((c) => c.id === current.parentId)
+      : current
+  const chips = ownChildren.length ? ownChildren : parent ? categories.filter((c) => c.parentId === parent.id) : []
   const unresolved = Boolean(categorySlug) && categorySlug !== "all" && !current && !isCategoryId(categorySlug)
   const waiting = unresolved && (categoriesLoading || !categories.length)
   // Categories loaded and none of them is this one: say so rather than list everything.

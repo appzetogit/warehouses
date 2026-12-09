@@ -1,6 +1,7 @@
 import mongoose from 'mongoose';
 import { Product } from '../../admin/models/product.model.js';
 import { Category } from '../../admin/models/category.model.js';
+import { categoryIdsWithDescendants } from '../../shared/categoryDepth.js';
 import { Order } from '../../orders/models/order.model.js';
 import { Offer } from '../../admin/models/offer.model.js';
 import { getCoinBalance } from '../../coins/services/coin.service.js';
@@ -61,9 +62,7 @@ const termRegex = (term) => {
 async function categoryIdsForTerm(regex) {
     const hits = await Category.find({ name: regex, isActive: { $ne: false } }).select('_id').lean();
     if (!hits.length) return [];
-    const ids = hits.map((c) => c._id);
-    const children = await Category.find({ parentId: { $in: ids } }).select('_id').lean();
-    return [...ids, ...children.map((c) => c._id)];
+    return categoryIdsWithDescendants(hits.map((c) => c._id));
 }
 
 /**

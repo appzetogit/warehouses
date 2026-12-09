@@ -28,7 +28,7 @@ import { toast } from "sonner"
 import { ImageSourcePicker } from "@store/components/ImageSourcePicker"
 import { isFlutterBridgeAvailable } from "@store/utils/imageUploadUtils"
 import { CHANNELS, isChannelApproved } from "@store/components/seller/channels"
-import { buildCategoryPicker, childrenOf, splitCategoryId } from "@store/utils/categoryPicker"
+import { buildCategoryPicker, childrenOf, splitCategoryId, typesOf } from "@store/utils/categoryPicker"
 import {
   ProductChannelFields,
   emptyChannelDraft,
@@ -352,8 +352,9 @@ export default function ItemDetailsPage() {
   }, [])
 
   const categoryPicker = useMemo(() => buildCategoryPicker(categories), [categories])
-  const { mainId: selectedMainId, subId: selectedSubId } = splitCategoryId(categoryPicker, selectedCategoryId)
+  const { mainId: selectedMainId, subId: selectedSubId, typeId: selectedTypeId } = splitCategoryId(categoryPicker, selectedCategoryId)
   const subcategoryOptions = childrenOf(categoryPicker, selectedMainId)
+  const productTypeOptions = typesOf(categoryPicker, selectedSubId)
   const missingSubcategory = subcategoryOptions.length > 0 && !selectedSubId
   // A category the item is filed under that this list does not show (inactive,
   // awaiting approval...): kept visible so the form does not look blank.
@@ -381,6 +382,15 @@ export default function ItemDetailsPage() {
     if (!sub) return handleMainCategoryChange(selectedMainId)
     setSelectedCategoryId(sub.id)
     setCategory(sub.name)
+    setCategoryTouched(true)
+  }
+
+  // Optional: "—" keeps the product on the sub category.
+  const handleProductTypeChange = (typeId) => {
+    const type = typeId ? categoryPicker.byId.get(String(typeId)) : null
+    if (!type) return handleSubCategoryChange(selectedSubId)
+    setSelectedCategoryId(type.id)
+    setCategory(type.name)
     setCategoryTouched(true)
   }
 
@@ -1128,6 +1138,28 @@ export default function ItemDetailsPage() {
                     Pick a subcategory
                   </p>
                 )}
+              </div>
+            )}
+
+            {productTypeOptions.length > 0 && (
+              <div>
+                <label htmlFor="item-product-type" className="block text-sm font-medium text-gray-900 mb-2">
+                  Product type <span className="font-normal text-gray-500">(optional)</span>
+                </label>
+                <div className="relative">
+                  <select
+                    id="item-product-type"
+                    value={selectedTypeId}
+                    onChange={(e) => handleProductTypeChange(e.target.value)}
+                    className="w-full appearance-none px-4 py-3 pr-10 border border-gray-300 rounded-lg text-sm text-gray-900 bg-white hover:bg-gray-50 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent md:rounded-xl"
+                  >
+                    <option value="">—</option>
+                    {productTypeOptions.map((t) => (
+                      <option key={t.id} value={t.id}>{t.name}</option>
+                    ))}
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-500" />
+                </div>
               </div>
             )}
           </div>

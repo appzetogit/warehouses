@@ -14,6 +14,7 @@ import { Offer } from '../../admin/models/offer.model.js';
 import { OfferUsage } from '../../admin/models/offerUsage.model.js';
 import { Product } from '../../admin/models/product.model.js';
 import { Category } from '../../admin/models/category.model.js';
+import { categoryIdsWithDescendants } from '../../shared/categoryDepth.js';
 import { Order } from '../../orders/models/order.model.js';
 import { SellerOutletTimings } from '../models/outletTimings.model.js';
 import { attachOutletTimingsToSellers } from './outletTimings.service.js';
@@ -2357,11 +2358,15 @@ export async function assertSellerOfferCategories(sellerId, rawIds = []) {
         .filter(Boolean)
         .map(String);
     const soldSet = new Set(sold);
-    const childParents = new Set(
-        (await Category.find({ parentId: { $in: ids }, _id: { $in: sold } }).select('parentId').lean())
-            .map((c) => String(c.parentId)),
-    );
-    const empty = categories.find((c) => !soldSet.has(String(c._id)) && !childParents.has(String(c._id)));
+    // Directly, or under one of its sub categories or product types.
+    let empty = null;
+    for (const c of categories) {
+        const branch = await categoryIdsWithDescendants(c._id);
+        if (!branch.some((id) => soldSet.has(String(id)))) {
+            empty = c;
+            break;
+        }
+    }
     if (empty) {
         throw new ValidationError(`You have no products in ${empty.name || 'this category'}`);
     }

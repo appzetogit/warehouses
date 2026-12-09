@@ -425,7 +425,7 @@ export function subtotalsByCategory(items = []) {
 /**
  * What an offer discounts in each store: nothing outside its own stores; for a
  * category offer only the lines in its categories or their subcategories
- * (`ctx.parentOf` maps a cart category to its parent); otherwise the store's
+ * (`ctx.ancestorsOf` maps a cart category to its parent and grandparent); otherwise the store's
  * whole subtotal.
  */
 const offerBaseBySeller = (offer, subtotalsBySeller, ctx = {}) => {
@@ -441,7 +441,7 @@ const offerBaseBySeller = (offer, subtotalsBySeller, ctx = {}) => {
     } else {
       let base = 0;
       for (const [catId, lineSub] of ctx.bySellerCategory?.get(sellerId) || []) {
-        if (catId && (wanted.has(catId) || wanted.has(ctx.parentOf?.get(catId) || ''))) base += lineSub;
+        if (catId && (wanted.has(catId) || (ctx.ancestorsOf?.get(catId) || []).some((id) => wanted.has(id)))) base += lineSub;
       }
       out.set(sellerId, round2(base));
     }
@@ -514,21 +514,30 @@ export async function resolveCoupon({
   // Category offers need each cart category's parent, so an offer on "Ethnic
   // Wear" covers a Kurta filed under its "Kurtas" subcategory. Loaded once,
   // and only when some offer in play is category-scoped.
-  const ctx = { bySellerCategory: subtotalsBySellerCategory, parentOf: null };
+  const ctx = { bySellerCategory: subtotalsBySellerCategory, ancestorsOf: null };
   const categoryNames = new Map();
   const loadCategories = async (offer) => {
     const wanted = offerCategoryIds(offer);
     if (!wanted.length) return;
-    if (!ctx.parentOf) {
-      ctx.parentOf = new Map();
+    if (!ctx.ancestorsOf) {
+      ctx.ancestorsOf = new Map();
       const cartCats = new Set();
       for (const byCat of subtotalsBySellerCategory.values()) {
         for (const catId of byCat.keys()) if (mongoose.Types.ObjectId.isValid(catId)) cartCats.add(catId);
       }
       if (cartCats.size) {
         const docs = await Category.find({ _id: { $in: [...cartCats] } }).select('parentId name').lean();
+        // A product type's grandparent too, so a "Men" offer covers Men > Jeans and Trousers > Jeans.
+        const parentIds = [...new Set(docs.map((d) => d.parentId && String(d.parentId)).filter(Boolean))];
+        const parents = parentIds.length
+          ? await Category.find({ _id: { $in: parentIds } }).select('parentId').lean()
+          : [];
+        const grandOf = new Map(parents.map((p) => [String(p._id), p.parentId ? String(p.parentId) : '']));
         for (const doc of docs) {
-          if (doc.parentId) ctx.parentOf.set(String(doc._id), String(doc.parentId));
+          if (doc.parentId) {
+            const parent = String(doc.parentId);
+            ctx.ancestorsOf.set(String(doc._id), [parent, grandOf.get(parent)].filter(Boolean));
+          }
           categoryNames.set(String(doc._id), doc.name);
         }
       }

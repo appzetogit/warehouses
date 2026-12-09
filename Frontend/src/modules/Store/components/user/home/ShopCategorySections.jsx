@@ -23,6 +23,13 @@ const rail = "flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-w
 const railToGrid = "lg:grid lg:gap-4 lg:overflow-visible lg:px-0 lg:pb-0"
 const countOf = (groups, c) => groups.get(String(c.id))?.items.length || 0
 
+/** Second level only: under a main category, not a product type under a sub category. */
+const isSubcategory = (categories, c) => {
+  if (!c?.parentId) return false
+  const parent = categories.find((p) => p.id === c.parentId)
+  return Boolean(parent) && !(parent.parentId && categories.some((p) => p.id === parent.parentId))
+}
+
 /** Main categories with something for sale, as one or two dark cards. */
 export function CollectionCards({ categories = [], groups }) {
   const { storePath } = useStoreMode()
@@ -70,8 +77,7 @@ export function CollectionCards({ categories = [], groups }) {
 /** Subcategories that sell something here, with their lowest price. */
 export function TopCategories({ categories = [], groups }) {
   const { storePath } = useStoreMode()
-  const byId = new Set(categories.map((c) => c.id))
-  const subs = categories.filter((c) => c.parentId && byId.has(c.parentId) && countOf(groups, c) > 0).slice(0, 10)
+  const subs = categories.filter((c) => isSubcategory(categories, c) && countOf(groups, c) > 0).slice(0, 10)
   if (!subs.length) return null
   return (
     <section aria-label="Top categories" className="font-app">
@@ -109,8 +115,7 @@ export function TopCategories({ categories = [], groups }) {
 /** Every subcategory that has its own photo. */
 export function WardrobeCollections({ categories = [] }) {
   const { storePath } = useStoreMode()
-  const byId = new Set(categories.map((c) => c.id))
-  const tiles = categories.filter((c) => c.parentId && byId.has(c.parentId) && categoryImage(c))
+  const tiles = categories.filter((c) => isSubcategory(categories, c) && categoryImage(c))
   if (!tiles.length) return null
   return (
     <section aria-label="Wardrobe collections" className="font-app">

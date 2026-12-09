@@ -9,7 +9,7 @@ import { canCurrentAdminAction } from "@store/utils/adminRbac"
 import VariantMatrixEditor, { CHANNELS, CHANNEL_LABEL, createVariantDraft, perChannelDraft, perChannelPayload, toVariantPayload } from "@store/components/shared/products/VariantMatrixEditor"
 import { getApprovedChannels } from "@store/components/admin/sellers/SellerChannels"
 import { useAdminPanel } from "@store/components/admin/useAdminPanel"
-import { buildCategoryPicker, childrenOf, splitCategoryId } from "@store/utils/categoryPicker"
+import { buildCategoryPicker, childrenOf, splitCategoryId, typesOf } from "@store/utils/categoryPicker"
 const debugLog = (...args) => {}
 const debugWarn = (...args) => {}
 const debugError = (...args) => {}
@@ -482,8 +482,9 @@ export default function ProductsList() {
   }, [showProductFormModal, productForm.sellerId])
 
   const categoryPicker = useMemo(() => buildCategoryPicker(categoryOptions), [categoryOptions])
-  const { mainId: formMainId, subId: formSubId } = splitCategoryId(categoryPicker, productForm.categoryId)
+  const { mainId: formMainId, subId: formSubId, typeId: formTypeId } = splitCategoryId(categoryPicker, productForm.categoryId)
   const formSubOptions = childrenOf(categoryPicker, formMainId)
+  const formTypeOptions = typesOf(categoryPicker, formSubId)
   const formMissingSubcategory = formSubOptions.length > 0 && !formSubId
   const formSubRequired = productFormMode !== "edit" || categoryTouched
   // The product's current category when this seller's list does not include it.
@@ -1404,6 +1405,25 @@ export default function ProductsList() {
                       Pick a subcategory
                     </p>
                   )}
+                </div>
+              )}
+              {formTypeOptions.length > 0 && (
+                <div>
+                  <label className="block text-sm font-medium text-slate-700 mb-1">
+                    Product Type <span className="font-normal text-slate-500">(optional)</span>
+                  </label>
+                  <select
+                    value={formTypeId}
+                    onChange={(e) => pickFormCategory(e.target.value || formSubId)}
+                    className="w-full px-3 py-2.5 border border-slate-300 rounded-lg text-sm bg-white"
+                  >
+                    <option value="">—</option>
+                    {formTypeOptions.map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               )}
               <div>

@@ -75,7 +75,9 @@ function Check({ checked, onChange, children }) {
   )
 }
 
-/** Category tree built from the public categories (parentId groups subcategories). */
+/** Category tree built from the public categories: main categories, their
+ *  sub categories under `children`, and each sub category's product types
+ *  under its own `children`. */
 export function buildCategoryTree(list = []) {
   const rows = (Array.isArray(list) ? list : []).map((c, i) => ({
     id: String(c._id || c.id || ""),
@@ -86,15 +88,34 @@ export function buildCategoryTree(list = []) {
     sortOrder: Number(c.sortOrder) || 0,
     order: i,
   })).filter((c) => c.id && c.name)
-    // The API appends product-less parents after the listed categories; restore sortOrder.
-    .sort((a, b) => a.sortOrder - b.sortOrder || a.order - b.order)
+    // The API appends product-less parents after the listed categories; restore
+    // sortOrder. 0 means the admin never placed it, so it goes after the rest.
+    .sort((a, b) => rankOf(a) - rankOf(b) || a.order - b.order)
   const ids = new Set(rows.map((r) => r.id))
   const top = rows.filter((r) => !r.parentId || !ids.has(r.parentId))
-  return top.map((t) => ({ ...t, children: rows.filter((r) => r.parentId === t.id) }))
+  const kids = (id) => rows.filter((r) => r.parentId === id)
+  return top.map((t) => ({ ...t, children: kids(t.id).map((s) => ({ ...s, children: kids(s.id) })) }))
+}
+
+function rankOf(c) {
+  return c.sortOrder > 0 ? c.sortOrder : Number.MAX_SAFE_INTEGER
+}
+
+/** [main, sub?, type?] leading to a category id in the tree, or []. */
+function categoryPath(tree, id) {
+  for (const top of tree) {
+    if (top.id === id) return [top]
+    for (const sub of top.children || []) {
+      if (sub.id === id) return [top, sub]
+      const type = (sub.children || []).find((t) => t.id === id)
+      if (type) return [top, sub, type]
+    }
+  }
+  return []
 }
 
 function CategoryTree({ tree, selectedId, onSelect }) {
-  const selectedTop = tree.find((t) => t.id === selectedId || t.children.some((c) => c.id === selectedId))
+  const [selectedTop, selectedSub] = categoryPath(tree, selectedId)
   const link = (cat, level = 0) => {
     const active = cat.id === selectedId
     return (
@@ -104,7 +125,7 @@ function CategoryTree({ tree, selectedId, onSelect }) {
           onClick={() => onSelect(cat)}
           className={cx(
             "w-full truncate rounded-lg px-2.5 py-1.5 text-left text-[13.5px] transition-colors",
-            level ? "pl-5" : "",
+            level === 1 ? "pl-5" : level === 2 ? "pl-8 text-[13px]" : "",
             active ? "bg-app-tint font-bold text-app-brown" : "text-app-ink hover:bg-app-alt",
             focusRing,
           )}
@@ -132,7 +153,16 @@ function CategoryTree({ tree, selectedId, onSelect }) {
         <li key={top.id}>
           <ul className="space-y-0.5">
             {link(top)}
-            {selectedTop?.id === top.id ? top.children.map((c) => link(c, 1)) : null}
+            {selectedTop?.id === top.id
+              ? top.children.map((c) => (
+                  <li key={c.id}>
+                    <ul className="space-y-0.5">
+                      {link(c, 1)}
+                      {selectedSub?.id === c.id ? (c.children || []).map((t) => link(t, 2)) : null}
+                    </ul>
+                  </li>
+                ))
+              : null}
           </ul>
         </li>
       ))}
@@ -352,13 +382,17 @@ export function DesktopProductListing({ q = "", smart = false, categoryId = null
   }, [zoneId])
 
   const tree = useMemo(() => buildCategoryTree(rawCategories), [rawCategories])
-  const allCats = useMemo(() => tree.flatMap((t) => [t, ...t.children]), [tree])
+  const allCats = useMemo(
+    () => tree.flatMap((t) => [t, ...t.children.flatMap((s) => [s, ...(s.children || [])])]),
+    [tree],
+  )
   const selectedCat = useMemo(
     () => (categoryId
       ? allCats.find((c) => c.id === String(categoryId)) || null
       : categorySlug && categorySlug !== "all" ? findCategoryBySlug(allCats, categorySlug) : null),
     [allCats, categoryId, categorySlug],
   )
+  const selectedPath = useMemo(() => (selectedCat ? categoryPath(tree, selectedCat.id) : []), [selectedCat, tree])
   // An id this session's list doesn't know (added since it loaded) still filters.
   const effectiveCategoryId = categoryId || selectedCat?.id || (isCategoryId(categorySlug) ? categorySlug : null)
   const unresolvedSlug = !categoryId && categorySlug && categorySlug !== "all" && !selectedCat && !isCategoryId(categorySlug)
@@ -440,19 +474,23 @@ export function DesktopProductListing({ q = "", smart = false, categoryId = null
   // (QUICK_UI_SPEC.md). Search keeps the filters it has today.
   const quickRailItems = useMemo(() => {
     if (!isQuick || q || !selectedCat) return []
-    const parent =
-      tree.find((t) => t.id === selectedCat.id) ||
-      tree.find((t) => (t.children || []).some((c) => c.id === selectedCat.id))
+    const parent = selectedPath[0]
     return parent?.children?.length ? parent.children : []
-  }, [isQuick, q, selectedCat, tree])
+  }, [isQuick, q, selectedCat, selectedPath])
   const showQuickRail = quickRailItems.length > 0
 
   // Sub-category pills, as the app shows them: "All" (the parent) and its children.
   const pillParent = useMemo(() => {
     if (!selectedCat || showQuickRail) return null
-    const parent = tree.find((t) => t.id === selectedCat.id) || tree.find((t) => t.children.some((c) => c.id === selectedCat.id))
+    const parent = selectedPath[0]
     return parent?.children?.length ? parent : null
-  }, [selectedCat, showQuickRail, tree])
+  }, [selectedCat, showQuickRail, selectedPath])
+  // Product type pills under a sub category that has them: "All" (the sub category) and its types.
+  const typeParent = useMemo(() => {
+    const sub = selectedPath[1]
+    return sub?.children?.length ? sub : null
+  }, [selectedPath])
+  const selectedSubId = selectedPath[1]?.id || null
 
   const { loading, products, total, facets, chips } = state
   const from = total ? (page - 1) * PAGE_SIZE + 1 : 0
@@ -553,11 +591,35 @@ export function DesktopProductListing({ q = "", smart = false, categoryId = null
               <button
                 key={c.id}
                 type="button"
-                aria-current={selectedCat?.id === c.id ? "page" : undefined}
+                aria-current={selectedSubId === c.id ? "page" : undefined}
                 onClick={() => { if (selectedCat?.id !== c.id) onSelectCategory(c) }}
-                className={appPill(selectedCat?.id === c.id)}
+                className={appPill(selectedSubId === c.id)}
               >
                 {c.name}
+              </button>
+            ))}
+          </nav>
+        ) : null}
+
+        {typeParent && onSelectCategory ? (
+          <nav aria-label="Product types" className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              aria-current={selectedCat?.id === typeParent.id ? "page" : undefined}
+              onClick={() => { if (selectedCat?.id !== typeParent.id) onSelectCategory(typeParent) }}
+              className={cx(appPill(selectedCat?.id === typeParent.id), "!py-1 text-[12.5px]")}
+            >
+              All {typeParent.name}
+            </button>
+            {typeParent.children.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                aria-current={selectedCat?.id === t.id ? "page" : undefined}
+                onClick={() => { if (selectedCat?.id !== t.id) onSelectCategory(t) }}
+                className={cx(appPill(selectedCat?.id === t.id), "!py-1 text-[12.5px]")}
+              >
+                {t.name}
               </button>
             ))}
           </nav>

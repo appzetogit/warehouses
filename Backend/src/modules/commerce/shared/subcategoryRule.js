@@ -64,6 +64,11 @@ export async function categoryHasPickableChildren(categoryId, { sellerId = null,
 export async function assertSubcategoryChosen(body, categoryId, { sellerId, zoneId, previousCategoryId } = {}) {
     if (!wantsSubcategory(body) || !categoryId) return;
     if (previousCategoryId && String(previousCategoryId) === String(categoryId)) return;
+    // Only a main category needs narrowing. A sub category with product types
+    // under it is a fine place for a product; picking a type is optional.
+    if (!mongoose.Types.ObjectId.isValid(String(categoryId))) return;
+    const chosen = await Category.findById(categoryId).select('parentId').lean();
+    if (chosen?.parentId) return;
     if (await categoryHasPickableChildren(categoryId, { sellerId, zoneId })) {
         throw new ValidationError('Choose a subcategory');
     }

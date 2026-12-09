@@ -1,5 +1,6 @@
 import mongoose from 'mongoose';
 import { Category } from '../../admin/models/category.model.js';
+import { MAX_CATEGORY_DEPTH } from '../../shared/categoryDepth.js';
 import { searchProducts } from './productSearch.service.js';
 import { smartParse } from './queryParser.service.js';
 
@@ -7,7 +8,7 @@ import { smartParse } from './queryParser.service.js';
 async function categoryWithChildren(id) {
     const ids = [String(id)];
     let frontier = [new mongoose.Types.ObjectId(String(id))];
-    for (let depth = 0; depth < 2 && frontier.length; depth += 1) {
+    for (let depth = 1; depth < MAX_CATEGORY_DEPTH && frontier.length; depth += 1) {
         const children = await Category.find({ parentId: { $in: frontier } }).select('_id').lean();
         frontier = children.map((c) => c._id);
         ids.push(...frontier.map(String));

@@ -11,6 +11,7 @@ import { productChannelFields } from '../../shared/channels.js';
 import { serializeProductVariants } from '../../admin/services/productVariant.service.js';
 import { packSizeRegex } from './queryParser.service.js';
 import { Category } from '../../admin/models/category.model.js';
+import { categoryIdsWithDescendants } from '../../shared/categoryDepth.js';
 
 const escapeRegex = (value) => String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const isTrue = (v) => v === true || v === 'true' || v === '1';
@@ -243,10 +244,7 @@ export async function searchProducts(query = {}) {
     } else if (query.categoryId && mongoose.Types.ObjectId.isValid(query.categoryId)) {
         // Products hang off leaf categories, so a parent has to match its
         // children too — otherwise picking "Men" in the facets finds nothing.
-        const children = await Category.find({ parentId: new mongoose.Types.ObjectId(query.categoryId) })
-            .select('_id')
-            .lean();
-        const ids = [new mongoose.Types.ObjectId(query.categoryId), ...children.map((c) => c._id)];
+        const ids = await categoryIdsWithDescendants(query.categoryId);
         filters.push({ categoryId: { $in: ids } });
     }
     const pack = query.packSize ? packSizeRegex(query.packSize) : null;

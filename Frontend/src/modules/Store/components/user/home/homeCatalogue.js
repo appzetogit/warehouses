@@ -48,7 +48,12 @@ export function groupByCategory(categories = [], products = []) {
     const own = byId.get(String(p?.categoryId || "")) || byName.get(norm(p?.categoryName))
     if (!own) continue
     add(own, p)
-    if (own.parentId && byId.has(String(own.parentId))) add(byId.get(String(own.parentId)), p)
+    // Counted up the tree too: a product type's sub category and main category.
+    let up = own
+    for (let i = 0; i < 2 && up?.parentId && byId.has(String(up.parentId)); i += 1) {
+      up = byId.get(String(up.parentId))
+      add(up, p)
+    }
   }
   return out
 }

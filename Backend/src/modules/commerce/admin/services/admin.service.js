@@ -81,6 +81,7 @@ import {
     computeSellerOrderShare,
 } from '../../shared/sellerPayout.util.js';
 import { config } from '../../../../config/env.js';
+import { MAX_CATEGORY_DEPTH, categoryDepth, categorySubtreeHeight } from '../../shared/categoryDepth.js';
 
 const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
@@ -3445,16 +3446,29 @@ async function resolveCategoryParentId(value, selfId = null) {
         throw new ValidationError('A category cannot be its own parent');
     }
 
-    // The other way a third level appears: demoting a category that is already
-    // somebody's parent.
-    if (selfId && (await Category.exists({ parentId: selfId }))) {
-        throw new ValidationError('This category has subcategories, so it cannot become one');
-    }
-
     const parent = await Category.findById(raw).select('parentId').lean();
     if (!parent?._id) throw new ValidationError('Parent category not found');
-    if (parent.parentId) {
-        throw new ValidationError('A subcategory cannot be nested under another subcategory');
+
+    // Three levels at most: Category > Sub category > Product type.
+    const parentDepth = await categoryDepth(parent._id);
+    if (parentDepth >= MAX_CATEGORY_DEPTH) {
+        throw new ValidationError('A product type cannot have anything under it');
+    }
+
+    if (selfId) {
+        // Moving a category that has its own children takes them along, so the
+        // whole branch has to fit, and it cannot go under one of its own children.
+        let cur = parent;
+        for (let i = 0; cur?._id && i <= MAX_CATEGORY_DEPTH; i += 1) {
+            if (String(cur._id) === String(selfId)) {
+                throw new ValidationError('A category cannot go under one of its own sub categories');
+            }
+            cur = cur.parentId ? await Category.findById(cur.parentId).select('parentId').lean() : null;
+        }
+        const height = await categorySubtreeHeight(selfId);
+        if (parentDepth + height > MAX_CATEGORY_DEPTH) {
+            throw new ValidationError('This category has sub categories, so it cannot go that deep');
+        }
     }
 
     return parent._id;
@@ -3716,11 +3730,14 @@ export async function getProducts(query) {
 
 /** Main categories with at least one active, approved subcategory. */
 async function mainCategoryIdsWithChildren() {
-    return Category.distinct('parentId', {
+    const parentIds = await Category.distinct('parentId', {
         parentId: { $ne: null },
         isActive: { $ne: false },
         $or: [{ approvalStatus: 'approved' }, { approvalStatus: { $exists: false }, isApproved: { $ne: false } }]
     });
+    // Main categories only: a sub category with product types is a fine home for a product.
+    if (!parentIds.length) return [];
+    return Category.distinct('_id', { _id: { $in: parentIds }, $or: [{ parentId: null }, { parentId: { $exists: false } }] });
 }
 
 /**

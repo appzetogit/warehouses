@@ -235,12 +235,15 @@ export function buildCategoryTree(categories = []) {
     const byId = new Map(categories.map((c) => [String(c.id || c._id), c]));
     const bySort = (a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0);
     const roots = categories.filter((c) => !c.parentId || !byId.has(String(c.parentId)));
-    return roots.sort(bySort).map((root) => ({
-        ...root,
-        children: categories
-            .filter((c) => c.parentId && String(c.parentId) === String(root.id || root._id))
-            .sort(bySort)
-    }));
+    // Sub categories under `children`, and their product types under each
+    // sub category's own `children`.
+    const withChildren = (node, depth) => {
+        const kids = categories
+            .filter((c) => c.parentId && String(c.parentId) === String(node.id || node._id))
+            .sort(bySort);
+        return { ...node, children: depth < 3 ? kids.map((k) => withChildren(k, depth + 1)) : [] };
+    };
+    return roots.sort(bySort).map((root) => withChildren(root, 1));
 }
 
 export async function createSellerCategory(sellerId, body = {}) {
