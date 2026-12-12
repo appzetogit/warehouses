@@ -2231,8 +2231,45 @@ const getPublicProductsOnce = (params = {}, config = {}) => {
   );
 };
 
-const toUploadReadyImage = async (file) => file;
-const toUploadReadyImages = async (files = []) => Array.from(files || []).filter(Boolean);
+// The server stores every photo as WebP no wider than 2560 px, so shrinking
+// it here first loses nothing and makes uploads far smaller: a 3-4 MB phone
+// or ChatGPT PNG becomes a few hundred KB, which matters on slow connections.
+const UPLOAD_MAX_SIDE = 2560;
+const UPLOAD_SHRINK_ABOVE_BYTES = 1024 * 1024;
+const SHRINKABLE_TYPES = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+
+const toUploadReadyImage = async (file) => {
+  try {
+    if (!file || typeof window === "undefined" || typeof createImageBitmap !== "function") return file;
+    const type = String(file.type || "").toLowerCase();
+    if (!SHRINKABLE_TYPES.includes(type)) return file; // GIF, HEIC... go as they are
+    const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    const { width, height } = bitmap;
+    const scale = Math.min(1, UPLOAD_MAX_SIDE / Math.max(width, height));
+    if (scale === 1 && file.size <= UPLOAD_SHRINK_ABOVE_BYTES) {
+      bitmap.close?.();
+      return file;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(width * scale));
+    canvas.height = Math.max(1, Math.round(height * scale));
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/webp", 0.9));
+    // Browsers without WebP encoding hand back PNG; keep whichever is smaller.
+    if (!blob || blob.size >= file.size) return file;
+    const ext = blob.type === "image/webp" ? "webp" : "png";
+    const name = String(file.name || "image").replace(/\.[^.]+$/, "") + "." + ext;
+    return new File([blob], name, { type: blob.type, lastModified: Date.now() });
+  } catch {
+    return file; // never block an upload because shrinking failed
+  }
+};
+const toUploadReadyImages = async (files = []) =>
+  Promise.all(Array.from(files || []).filter(Boolean).map((f) => toUploadReadyImage(f)));
+
+/** Uploads get longer than the default 30 s: a photo on a slow connection needs it. */
+const UPLOAD_TIMEOUT_MS = 120000;
 
 /** Single in-flight + short cache for delivery /auth/me - one call per page load / refresh. */
 let deliveryMeInFlight = null;
@@ -2961,6 +2998,7 @@ export const uploadAPI = {
     const response = await apiClient.post("/uploads/image", formData, {
       params: { folder },
       headers: { "Content-Type": "multipart/form-data" },
+      timeout: UPLOAD_TIMEOUT_MS,
     });
 
     const payload = response?.data?.data;
