@@ -10,7 +10,7 @@ import { ValidationError } from '../../../../core/auth/errors.js';
  * used, and without that a built-in default, so the storefront is never blank.
  */
 
-const MAX = { themes: 12, promoTiles: 3, featured: 12, campaigns: 6, categoryGroups: 10, thumbs: 3, brands: 4 };
+const MAX = { themes: 12, promoTiles: 3, featured: 12, campaigns: 6, categoryGroups: 10, promoCards: 12, thumbs: 3, brands: 4 };
 
 /** What a fresh install shows: one "All" theme and the top-level categories as groups. */
 export const DEFAULT_LAYOUT = Object.freeze({
@@ -39,6 +39,7 @@ export const DEFAULT_LAYOUT = Object.freeze({
     featured: [],
     campaigns: [],
     categoryGroups: [],
+    promoCards: [],
 });
 
 const toObjectId = (value) =>
@@ -72,6 +73,7 @@ export async function getPublicQuickHomeLayout(zoneId, now = new Date()) {
     const themes = (stored.themes || []).filter((t) => isLive(t, now)).sort(bySort);
     const featured = (stored.featured || []).filter((f) => isLive(f, now)).sort(bySort);
     const campaigns = (stored.campaigns || []).filter((c) => isLive(c, now)).sort(bySort);
+    const promoCards = (stored.promoCards || []).filter((c) => isLive(c, now)).sort(bySort);
 
     // Groups: the stored ones, or else every top-level category that has children.
     let groupDefs = [...(stored.categoryGroups || [])].sort(bySort);
@@ -106,6 +108,7 @@ export async function getPublicQuickHomeLayout(zoneId, now = new Date()) {
         featured,
         campaigns,
         categoryGroups,
+        promoCards,
     };
 }
 
@@ -248,7 +251,36 @@ export function normaliseQuickHomeLayout(payload = {}) {
             };
         });
 
-    return { themes, featured, campaigns, categoryGroups };
+    const hexColor = (value, fallback) => {
+        const v = text(value, 9);
+        return /^#[0-9a-f]{3,8}$/i.test(v) ? v : fallback;
+    };
+
+    const promoCards = (Array.isArray(payload.promoCards) ? payload.promoCards : []).slice(0, MAX.promoCards).map((c, i) => {
+        const headline = text(c?.headline, 60);
+        if (!headline) throw new ValidationError(`Promo card ${i + 1} needs a headline`);
+        const productIds = (Array.isArray(c?.productIds) ? c.productIds : [])
+            .map((id) => text(id, 40))
+            .filter(Boolean)
+            .slice(0, 4);
+        return {
+            ...(c?._id && mongoose.Types.ObjectId.isValid(String(c._id)) ? { _id: c._id } : {}),
+            type: c?.type === 'grid' ? 'grid' : 'hero',
+            headline,
+            subtitle: text(c?.subtitle, 90),
+            colorStart: hexColor(c?.colorStart, '#58321D'),
+            colorEnd: hexColor(c?.colorEnd, '#331A0D'),
+            badgeText: text(c?.badgeText, 50),
+            badgeColor: hexColor(c?.badgeColor, '#58321D'),
+            productIds,
+            categoryId: text(c?.categoryId, 40),
+            glitterEnabled: c?.glitterEnabled !== false,
+            sortOrder: Number.isFinite(Number(c?.sortOrder)) ? Number(c.sortOrder) : i,
+            isActive: c?.isActive !== false,
+        };
+    });
+
+    return { themes, featured, campaigns, categoryGroups, promoCards };
 }
 
 /** Saves a zone's layout (or the global one for zoneId null). */

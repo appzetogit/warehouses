@@ -92,6 +92,24 @@ const categoryGroupSchema = new mongoose.Schema(
     { _id: true },
 );
 
+const promoCardSchema = new mongoose.Schema(
+    {
+        type: { type: String, enum: ['hero', 'grid'], default: 'hero' },
+        headline: { type: String, trim: true, required: true },
+        subtitle: { type: String, trim: true, default: '' },
+        colorStart: { type: String, trim: true, default: '#58321D' },
+        colorEnd: { type: String, trim: true, default: '#331A0D' },
+        badgeText: { type: String, trim: true, default: '' },
+        badgeColor: { type: String, trim: true, default: '#58321D' },
+        productIds: { type: [String], default: [] },
+        categoryId: { type: String, trim: true, default: '' },
+        glitterEnabled: { type: Boolean, default: true },
+        sortOrder: { type: Number, default: 0 },
+        isActive: { type: Boolean, default: true },
+    },
+    { _id: true },
+);
+
 const quickHomeLayoutSchema = new mongoose.Schema(
     {
         zoneId: { type: mongoose.Schema.Types.ObjectId, ref: 'Zone', default: null },
@@ -99,6 +117,7 @@ const quickHomeLayoutSchema = new mongoose.Schema(
         featured: { type: [featuredSchema], default: [] },
         campaigns: { type: [campaignSchema], default: [] },
         categoryGroups: { type: [categoryGroupSchema], default: [] },
+        promoCards: { type: [promoCardSchema], default: [] },
     },
     { timestamps: true },
 );

@@ -52,6 +52,19 @@ const blankCampaign = () => ({
   isActive: true,
 })
 const blankGroup = () => ({ title: "", parentCategoryId: "" })
+const blankPromoCard = () => ({
+  type: "hero",
+  headline: "Up to 50% off",
+  subtitle: "",
+  colorStart: "#58321D",
+  colorEnd: "#331A0D",
+  badgeText: "",
+  badgeColor: "#58321D",
+  productIds: [],
+  categoryId: "",
+  glitterEnabled: true,
+  isActive: true,
+})
 
 const toDateInput = (value) => (value ? String(value).slice(0, 10) : "")
 
@@ -123,6 +136,119 @@ function Toggle({ checked, onChange, text = "Active" }) {
       <input type="checkbox" checked={checked !== false} onChange={(e) => onChange(e.target.checked)} />
       {text}
     </label>
+  )
+}
+
+function ColorField({ title, value, fallback = "#58321D", onChange }) {
+  const hex = /^#[0-9a-f]{6}$/i.test(String(value || "").trim()) ? value.trim() : fallback
+  return (
+    <label className="block">
+      <span className={label}>{title}</span>
+      <div className="flex items-center gap-2">
+        <input
+          type="color"
+          value={hex}
+          onChange={(e) => onChange(e.target.value)}
+          className="h-9 w-11 cursor-pointer rounded border border-slate-300 bg-white p-0.5"
+        />
+        <input
+          type="text"
+          className={input}
+          value={value ?? fallback}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={fallback}
+        />
+      </div>
+    </label>
+  )
+}
+
+function ProductPickerField({ products, selectedIds = [], maxCount = 1, onChange }) {
+  const [query, setQuery] = useState("")
+  const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds])
+  const selectedItems = useMemo(
+    () => selectedIds.map((id) => products.find((p) => String(p._id || p.id) === String(id))).filter(Boolean),
+    [selectedIds, products],
+  )
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const pool = q
+      ? products.filter((p) => `${p.name || ""} ${p.brand || ""} ${p.categoryName || ""}`.toLowerCase().includes(q))
+      : products
+    return pool.slice(0, 30)
+  }, [products, query])
+
+  const toggle = (id) => {
+    const sId = String(id)
+    if (selectedSet.has(sId)) {
+      onChange(selectedIds.filter((x) => String(x) !== sId))
+      return
+    }
+    if (maxCount === 1) {
+      onChange([sId])
+      return
+    }
+    if (selectedIds.length >= maxCount) {
+      toast.info(`Maximum ${maxCount} products allowed for this card type`)
+      return
+    }
+    onChange([...selectedIds, sId])
+  }
+
+  return (
+    <div className="space-y-2">
+      <span className={label}>
+        Products ({selectedIds.length}/{maxCount})
+      </span>
+      {selectedItems.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          {selectedItems.map((p) => {
+            const id = String(p._id || p.id)
+            return (
+              <span
+                key={id}
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-2.5 py-1 text-xs font-medium text-slate-800"
+              >
+                {p.image ? <img src={p.image} alt="" className="h-4 w-4 rounded-full object-cover" /> : null}
+                <span className="max-w-[160px] truncate">{p.name}</span>
+                <button type="button" onClick={() => toggle(id)} className="text-red-600 hover:text-red-800">
+                  ×
+                </button>
+              </span>
+            )
+          })}
+        </div>
+      ) : null}
+      <input
+        type="text"
+        className={input}
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search product by name, brand or category…"
+      />
+      <div className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
+        {filtered.map((p) => {
+          const id = String(p._id || p.id)
+          const checked = selectedSet.has(id)
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => toggle(id)}
+              className={`flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs hover:bg-slate-50 ${
+                checked ? "bg-amber-50 font-semibold" : ""
+              }`}
+            >
+              <input type="checkbox" readOnly checked={checked} />
+              {p.image ? <img src={p.image} alt="" className="h-7 w-7 rounded object-cover" /> : null}
+              <span className="min-w-0 flex-1 truncate text-slate-800">{p.name}</span>
+              <span className="shrink-0 text-slate-500">₹{Math.round(Number(p.price || 0))}</span>
+            </button>
+          )
+        })}
+        {!filtered.length ? <p className="p-2 text-xs text-slate-400">No matching products</p> : null}
+      </div>
+    </div>
   )
 }
 
@@ -229,6 +355,7 @@ function ThemeEditor({ theme, onChange }) {
 export default function QuickHomeLayout() {
   const [zones, setZones] = useState([])
   const [categories, setCategories] = useState([])
+  const [products, setProducts] = useState([])
   const [zoneId, setZoneId] = useState("")
   const [layout, setLayout] = useState(null)
   const [inherited, setInherited] = useState(false)
@@ -245,6 +372,11 @@ export default function QuickHomeLayout() {
       const list = res?.data?.data?.categories || res?.data?.categories || []
       setCategories(Array.isArray(list) ? list : [])
     }).catch(() => setCategories([]))
+    adminAPI.getPublicProducts({ pageSize: 200 }).then((res) => {
+      const d = res?.data?.data
+      const list = d?.products || d?.items || (Array.isArray(d) ? d : [])
+      setProducts(Array.isArray(list) ? list : [])
+    }).catch(() => setProducts([]))
   }, [])
 
   const load = (zone) => {
@@ -260,6 +392,7 @@ export default function QuickHomeLayout() {
           featured: l.featured || [],
           campaigns: l.campaigns || [],
           categoryGroups: (l.categoryGroups || []).map((g) => ({ ...g, parentCategoryId: String(g.parentCategoryId || "") })),
+          promoCards: (l.promoCards || []).map((c) => ({ ...blankPromoCard(), ...c })),
         })
       })
       .catch((err) => toast.error(err?.response?.data?.message || "Could not load the layout"))
@@ -292,6 +425,7 @@ export default function QuickHomeLayout() {
         featured: withOrder(layout.featured),
         campaigns: withOrder(layout.campaigns),
         categoryGroups: withOrder(layout.categoryGroups.filter((g) => g.parentCategoryId)),
+        promoCards: withOrder(layout.promoCards),
       }
       await adminAPI.saveQuickHomeLayout(zoneId || undefined, payload)
       toast.success(zoneId ? "Saved for this zone" : "Saved for every zone without its own layout")
@@ -363,6 +497,148 @@ export default function QuickHomeLayout() {
         </div>
       ) : (
         <>
+          <section className={card}>
+            <div className="mb-3 flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900">Promo cards (Glittery home cards)</h2>
+                <p className="text-xs text-slate-500">
+                  Control card gradient colors, headlines, glitter animation, and which products appear in each card on the app.
+                </p>
+              </div>
+              <button
+                type="button"
+                className={smallBtn}
+                onClick={() => update("promoCards", [...(layout.promoCards || []), blankPromoCard()])}
+              >
+                <Plus className="h-3.5 w-3.5" /> Add promo card
+              </button>
+            </div>
+            <div className="space-y-4">
+              {(layout.promoCards || []).map((pc, i) => {
+                const set = (patch) =>
+                  update(
+                    "promoCards",
+                    layout.promoCards.map((x, j) => (j === i ? { ...x, ...patch } : x)),
+                  )
+                const maxProducts = pc.type === "grid" ? 4 : 1
+                return (
+                  <div key={i} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span
+                          className="inline-block h-6 w-12 rounded-md border border-white/60 shadow-sm"
+                          style={{
+                            background: `linear-gradient(135deg, ${pc.colorStart || "#58321D"}, ${pc.colorEnd || "#331A0D"})`,
+                          }}
+                        />
+                        <span className="font-semibold text-slate-900">
+                          {pc.headline || `Promo Card ${i + 1}`}
+                        </span>
+                        <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-medium text-slate-700">
+                          {pc.type === "grid" ? "2×2 Grid" : "Hero"}
+                        </span>
+                      </div>
+                      <RowControls
+                        index={i}
+                        count={layout.promoCards.length}
+                        onMove={move("promoCards")}
+                        onRemove={remove("promoCards")}
+                      />
+                    </div>
+                    <div className="grid gap-3 sm:grid-cols-3">
+                      <label className="block">
+                        <span className={label}>Card type</span>
+                        <select
+                          className={input}
+                          value={pc.type || "hero"}
+                          onChange={(e) => {
+                            const nextType = e.target.value
+                            const nextIds =
+                              nextType === "hero" ? (pc.productIds || []).slice(0, 1) : pc.productIds || []
+                            set({ type: nextType, productIds: nextIds })
+                          }}
+                        >
+                          <option value="hero">Hero (1 product)</option>
+                          <option value="grid">2×2 Grid (4 products)</option>
+                        </select>
+                      </label>
+                      <Field
+                        title="Headline"
+                        value={pc.headline}
+                        onChange={(v) => set({ headline: v })}
+                        placeholder="Up to 80% off"
+                      />
+                      <Field
+                        title="Subtitle"
+                        value={pc.subtitle}
+                        onChange={(v) => set({ subtitle: v })}
+                        placeholder="Deals on Women Fashion"
+                      />
+                      <ColorField
+                        title="Gradient start color"
+                        value={pc.colorStart}
+                        fallback="#58321D"
+                        onChange={(v) => set({ colorStart: v })}
+                      />
+                      <ColorField
+                        title="Gradient end color"
+                        value={pc.colorEnd}
+                        fallback="#331A0D"
+                        onChange={(v) => set({ colorEnd: v })}
+                      />
+                      <ColorField
+                        title="Badge color"
+                        value={pc.badgeColor}
+                        fallback="#58321D"
+                        onChange={(v) => set({ badgeColor: v })}
+                      />
+                      <Field
+                        title="Badge text (optional)"
+                        value={pc.badgeText}
+                        onChange={(v) => set({ badgeText: v })}
+                        placeholder="Leave blank for auto price/discount"
+                      />
+                      <label className="block">
+                        <span className={label}>Category link (optional)</span>
+                        <select
+                          className={input}
+                          value={pc.categoryId || ""}
+                          onChange={(e) => set({ categoryId: e.target.value })}
+                        >
+                          <option value="">Open selected product</option>
+                          {categories.map((c) => (
+                            <option key={c._id || c.id} value={c._id || c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <div className="flex flex-wrap items-end gap-4 pb-1">
+                        <Toggle
+                          checked={pc.glitterEnabled !== false}
+                          onChange={(v) => set({ glitterEnabled: v })}
+                          text="Glitter"
+                        />
+                        <Toggle checked={pc.isActive} onChange={(v) => set({ isActive: v })} />
+                      </div>
+                    </div>
+                    <ProductPickerField
+                      products={products}
+                      selectedIds={pc.productIds || []}
+                      maxCount={maxProducts}
+                      onChange={(ids) => set({ productIds: ids })}
+                    />
+                  </div>
+                )
+              })}
+              {!(layout.promoCards || []).length ? (
+                <p className="text-sm text-slate-500">
+                  No custom promo cards configured — the app will automatically generate cards from discounted products.
+                </p>
+              ) : null}
+            </div>
+          </section>
+
           <section className={card}>
             <div className="mb-3 flex items-center justify-between">
               <h2 className="text-lg font-bold text-slate-900">Themes (tabs)</h2>
@@ -491,7 +767,7 @@ export default function QuickHomeLayout() {
                 const set = (patch) => update("categoryGroups", layout.categoryGroups.map((x, j) => (j === i ? { ...x, ...patch } : x)))
                 return (
                   <div key={i} className="grid items-end gap-3 rounded-lg bg-slate-50 p-3 sm:grid-cols-[1fr_1fr_auto]">
-                    <Field title="Heading" value={g.title} onChange={(v) => set({ title: v })} placeholder="Ethnic Wear" />
+                    <Field title="Heading" value={g.title} onChange={(v) => set({ title: v })} placeholder="Grocery & Kitchen" />
                     <label className="block">
                       <span className={label}>Parent category</span>
                       <select className={input} value={g.parentCategoryId} onChange={(e) => set({ parentCategoryId: e.target.value })}>
