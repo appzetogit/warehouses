@@ -189,7 +189,14 @@ const deliveryStateSchema = new mongoose.Schema(
         reachedPickupAt: { type: Date, default: null },
         reachedDropAt: { type: Date, default: null },
         pickedUpAt: { type: Date, default: null },
-        deliveredAt: { type: Date, default: null }
+        deliveredAt: { type: Date, default: null },
+        /** Photo of the shop bill the rider takes at pickup. Was set but not in
+         *  the schema, so it was silently dropped. */
+        billImageUrl: { type: String, default: null },
+        /** Photo of the parcel the rider takes at the customer's door before
+         *  handing it over (proof of delivery). */
+        deliveryPhotoUrl: { type: String, default: null },
+        deliveryPhotoAt: { type: Date, default: null }
     },
     { _id: false }
 );

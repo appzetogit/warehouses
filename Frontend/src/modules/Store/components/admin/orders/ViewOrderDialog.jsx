@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
 import { useAdminBase } from "@store/components/admin/useAdminPanel"
-import { Eye, MapPin, Package, User, Phone, Mail, Calendar, Clock, Truck, CreditCard, X, Receipt, CheckCircle2, History, Banknote } from "lucide-react"
+import { Eye, MapPin, Package, User, Phone, Mail, Calendar, Clock, Truck, CreditCard, X, Receipt, CheckCircle2, History, Banknote, Camera } from "lucide-react"
 import {
   Dialog,
   DialogContent,
@@ -434,6 +434,34 @@ export default function ViewOrderDialog({ isOpen, onOpenChange, order }) {
                   </a>
                 </div>
               </div>
+            </div>
+          )}
+
+          {/* Parcel photo the rider took before handing it over */}
+          {order.deliveryState?.deliveryPhotoUrl && (
+            <div className="border-t border-slate-200 pt-4">
+              <h3 className="text-sm font-semibold text-slate-700 mb-1 flex items-center gap-2">
+                <Camera className="w-4 h-4 text-emerald-600" />
+                Parcel Photo at Handover
+              </h3>
+              {order.deliveryState?.deliveryPhotoAt && (
+                <p className="text-xs text-slate-500 mb-3">
+                  Taken {new Date(order.deliveryState.deliveryPhotoAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                </p>
+              )}
+              <a
+                href={order.deliveryState.deliveryPhotoUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="block w-full max-w-md border-2 border-slate-300 rounded-xl overflow-hidden bg-white shadow-sm"
+              >
+                <img
+                  src={order.deliveryState.deliveryPhotoUrl}
+                  alt="Parcel at handover"
+                  className="w-full h-auto object-contain max-h-[420px] mx-auto block"
+                  loading="lazy"
+                />
+              </a>
             </div>
           )}
 

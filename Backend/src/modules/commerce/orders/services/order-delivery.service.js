@@ -6,6 +6,7 @@ import { OrderTransaction } from '../models/orderTransaction.model.js';
 import { DeliveryPartner } from '../../delivery/models/deliveryPartner.model.js';
 import { DeliveryWallet } from '../../delivery/models/deliveryWallet.model.js';
 import { DeliveryCashLimit } from '../../admin/models/deliveryCashLimit.model.js';
+import { buildPublicUrl, normalizeMediaUrlForStorage } from '../../../../services/storage.service.js';
 import {
   ValidationError,
   ForbiddenError,
@@ -876,7 +877,7 @@ export async function confirmPickupDelivery(orderId, deliveryPartnerId, billImag
     currentPhase: 'en_route_to_delivery',
     status: 'picked_up',
     pickedUpAt: new Date(),
-    billImageUrl,
+    billImageUrl: hostedPhotoUrl(billImageUrl),
   };
 
   // Pre-generate handover OTP so user can see it as soon as food is on the way
@@ -1028,6 +1029,24 @@ export async function verifyDropOtpDelivery(orderId, deliveryPartnerId, otp) {
   return { order: sanitizeOrderForDeliveryPartner(order) };
 }
 
+/** A photo URL only if it is one this server stored (rider uploads); anything else is dropped. */
+function hostedPhotoUrl(url) {
+  const value = typeof url === 'string' ? url.trim() : '';
+  if (!value || value.length > 500 || value.includes('..')) return null;
+  const stored = normalizeMediaUrlForStorage(value);
+  const ownPrefix = buildPublicUrl('');
+  return stored.startsWith('/uploads/') || stored.startsWith(ownPrefix) ? stored : null;
+}
+
+/** Admin switch (Delivery Cash Limit settings); on unless turned off. */
+async function isDeliveryPhotoRequired() {
+  const settings = await DeliveryCashLimit.findOne({ isActive: true })
+    .sort({ createdAt: -1 })
+    .select('requireDeliveryPhoto')
+    .lean();
+  return settings?.requireDeliveryPhoto !== false;
+}
+
 export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
   const identity = buildOrderIdentityFilter(orderId);
   const order = await Order.findOne(identity).select('+deliveryOtp');
@@ -1039,6 +1058,10 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
   }
 
   const { otp, ratings } = body;
+  const deliveryPhotoUrl = hostedPhotoUrl(body.deliveryPhotoUrl);
+  if (!deliveryPhotoUrl && !order.deliveryState?.deliveryPhotoUrl && (await isDeliveryPhotoRequired())) {
+    throw new ValidationError('Take a photo of the parcel before completing the delivery.');
+  }
   logger.info(`[DeliveryComplete] Attempting to complete order ${order._id} for partner ${deliveryPartnerId}. Status: ${order.orderStatus}`);
 
   // Pickup must have happened. dropOtp.required is only set at pickup/reached-drop, so
@@ -1103,6 +1126,7 @@ export async function completeDelivery(orderId, deliveryPartnerId, body = {}) {
     currentPhase: 'delivered',
     status: 'delivered',
     deliveredAt: new Date(),
+    ...(deliveryPhotoUrl ? { deliveryPhotoUrl, deliveryPhotoAt: new Date() } : {}),
   };
 
   if (ratings) {
@@ -1181,6 +1205,12 @@ export async function updateOrderStatusDelivery(orderId, deliveryPartnerId, orde
     throw new ForbiddenError('Not your order');
   }
 
+  // Delivering goes through completeDelivery, which checks the customer's OTP,
+  // the payment and the parcel photo, and pays the rider. Setting the status
+  // straight to delivered here skipped all of that.
+  if (orderStatus === 'delivered') {
+    throw new ValidationError('Complete the delivery from the handover screen (OTP and parcel photo).');
+  }
   const from = order.orderStatus;
   if (!isStatusAdvance(from, orderStatus)) {
       throw new ValidationError(`Current order status '${from}' is further ahead than '${orderStatus}'. Order cannot be moved backwards.`);

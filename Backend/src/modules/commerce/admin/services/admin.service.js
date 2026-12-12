@@ -2476,7 +2476,9 @@ export async function getDeliveryCashLimitSettings() {
     return {
         deliveryCashLimit: Number(settings.deliveryCashLimit) || 0,
         deliveryWithdrawalLimit: Number(settings.deliveryWithdrawalLimit) || 100,
-        deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(settings.deliveryWithdrawalMaxPercent)
+        deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(settings.deliveryWithdrawalMaxPercent),
+        // On unless an admin turned it off; older settings docs have no field.
+        requireDeliveryPhoto: settings.requireDeliveryPhoto !== false
     };
 }
 
@@ -2503,16 +2505,22 @@ export async function upsertDeliveryCashLimitSettings(body = {}) {
     const existing = await DeliveryCashLimit.findOne({ isActive: true }).sort({ createdAt: -1 });
     const nextCashLimit = body.deliveryCashLimit;
     const nextWithdrawalLimit = body.deliveryWithdrawalLimit;
+    if (body.requireDeliveryPhoto !== undefined && typeof body.requireDeliveryPhoto !== 'boolean') {
+        throw new ValidationError('requireDeliveryPhoto must be true or false');
+    }
+    const nextRequirePhoto = body.requireDeliveryPhoto;
 
     if (existing) {
         if (nextCashLimit !== undefined) existing.deliveryCashLimit = Math.max(0, Number(nextCashLimit) || 0);
         if (nextWithdrawalLimit !== undefined) existing.deliveryWithdrawalLimit = Math.max(0, Number(nextWithdrawalLimit) || 0);
         if (nextMaxPercent !== undefined) existing.deliveryWithdrawalMaxPercent = nextMaxPercent;
+        if (nextRequirePhoto !== undefined) existing.requireDeliveryPhoto = nextRequirePhoto;
         await existing.save();
         return {
             deliveryCashLimit: existing.deliveryCashLimit,
             deliveryWithdrawalLimit: existing.deliveryWithdrawalLimit,
-            deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(existing.deliveryWithdrawalMaxPercent)
+            deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(existing.deliveryWithdrawalMaxPercent),
+            requireDeliveryPhoto: existing.requireDeliveryPhoto !== false
         };
     }
 
@@ -2520,13 +2528,15 @@ export async function upsertDeliveryCashLimitSettings(body = {}) {
         deliveryCashLimit: nextCashLimit !== undefined ? Math.max(0, Number(nextCashLimit) || 0) : 0,
         deliveryWithdrawalLimit: nextWithdrawalLimit !== undefined ? Math.max(0, Number(nextWithdrawalLimit) || 0) : 100,
         deliveryWithdrawalMaxPercent: nextMaxPercent !== undefined ? nextMaxPercent : DEFAULT_WITHDRAWAL_MAX_PERCENT,
+        requireDeliveryPhoto: nextRequirePhoto !== undefined ? nextRequirePhoto : true,
         isActive: true
     });
 
     return {
         deliveryCashLimit: created.deliveryCashLimit,
         deliveryWithdrawalLimit: created.deliveryWithdrawalLimit,
-        deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(created.deliveryWithdrawalMaxPercent)
+        deliveryWithdrawalMaxPercent: normalizeWithdrawalMaxPercent(created.deliveryWithdrawalMaxPercent),
+        requireDeliveryPhoto: created.requireDeliveryPhoto !== false
     };
 }
 

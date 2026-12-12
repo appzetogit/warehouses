@@ -2,9 +2,10 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   ShieldCheck, DollarSign, CheckCircle2, 
-  QrCode, Loader2, Info, X, RefreshCw, Package, Phone
+  QrCode, Loader2, Info, X, RefreshCw, Package, Phone, Camera
 } from 'lucide-react';
-import { deliveryAPI } from '@store/api';
+import { deliveryAPI, uploadAPI } from '@store/api';
+import { openCamera } from '@store/utils/imageUploadUtils';
 import { toast } from 'sonner';
 import { ActionSlider } from '@/modules/DeliveryV2/components/ui/ActionSlider';
 
@@ -466,6 +467,117 @@ const PaymentModal = ({ order, otpString, onComplete, onClose }) => {
   );
 };
 
+/**
+ * Proof of delivery: after the customer's OTP, the rider photographs the parcel
+ * before handing it over. The photo is uploaded right away and its URL goes
+ * with the "complete delivery" call.
+ */
+const ParcelPhotoModal = ({ order, onDone, onClose }) => {
+  const [photoUrl, setPhotoUrl] = useState(null);
+  const [previewUrl, setPreviewUrl] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const orderId = order?.orderId || order?._id || 'order';
+
+  useEffect(() => () => { if (previewUrl) URL.revokeObjectURL(previewUrl); }, [previewUrl]);
+
+  const uploadPhoto = async (file) => {
+    if (!file) return;
+    if (!String(file.type || '').startsWith('image/')) {
+      toast.error('Please take a photo of the parcel');
+      return;
+    }
+    setPreviewUrl(URL.createObjectURL(file));
+    setPhotoUrl(null);
+    setIsUploading(true);
+    try {
+      const res = await uploadAPI.uploadMedia(file, { folder: 'delivery/handover' });
+      const url = res?.data?.data?.url || res?.data?.data?.secure_url;
+      if (!url) throw new Error('Upload failed');
+      setPhotoUrl(url);
+    } catch (err) {
+      toast.error(err?.response?.data?.message || 'Photo upload failed. Please try again.');
+      setPreviewUrl(null);
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const takePhoto = () => {
+    openCamera({ onSelectFile: uploadPhoto, fileNamePrefix: 'parcel-' + orderId });
+  };
+
+  return (
+    <div className="absolute inset-0 z-120 flex items-end justify-center pointer-events-none">
+      <Backdrop onClose={onClose} />
+      <motion.div
+        key="parcel-photo-modal"
+        initial={{ y: '100%' }} animate={{ y: 0 }} exit={{ y: '100%' }}
+        transition={{ type: 'spring', damping: 30, stiffness: 300 }}
+        className="w-full bg-white rounded-t-[3.5rem] shadow-[0_-25px_80px_rgba(0,0,0,0.5)] p-8 pb-12 pointer-events-auto max-w-lg max-h-[85vh] overflow-y-auto no-scrollbar"
+      >
+        <div className="w-12 h-1.5 bg-gray-200 rounded-full mx-auto mb-6" />
+        <div className="flex justify-between items-center mb-6">
+          <div className="flex items-center gap-4">
+            <div className={'w-14 h-14 rounded-2xl flex items-center justify-center shadow-lg ' + (photoUrl ? 'bg-emerald-100 text-emerald-600' : 'bg-orange-50 text-orange-500')}>
+              <Camera className="w-8 h-8" />
+            </div>
+            <div>
+              <h2 className="text-2xl font-black text-gray-900 tracking-tight">Photo of the parcel</h2>
+              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-gray-400">Before you hand it over</p>
+            </div>
+          </div>
+          <button onClick={onClose} aria-label="Close" className="p-3 bg-gray-50 rounded-2xl text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-all active:scale-90 shrink-0"><X className="w-5 h-5"/></button>
+        </div>
+
+        {previewUrl ? (
+          <div className="relative w-full aspect-[4/3] rounded-3xl overflow-hidden bg-gray-100 mb-4">
+            <img src={previewUrl} alt="Parcel" className="w-full h-full object-cover" />
+            {isUploading && (
+              <div className="absolute inset-0 bg-black/40 flex items-center justify-center gap-2 text-white text-sm font-bold">
+                <Loader2 className="w-5 h-5 animate-spin" /> Uploading…
+              </div>
+            )}
+            {photoUrl && (
+              <div className="absolute top-3 left-3 bg-emerald-600 text-white text-[11px] font-black px-3 py-1 rounded-full flex items-center gap-1">
+                <CheckCircle2 className="w-3.5 h-3.5" /> Saved
+              </div>
+            )}
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={takePhoto}
+            className="w-full aspect-[4/3] rounded-3xl border-2 border-dashed border-orange-200 bg-orange-50/50 flex flex-col items-center justify-center gap-3 text-orange-600 mb-4 active:scale-[0.99]"
+          >
+            <Camera className="w-12 h-12" />
+            <span className="text-sm font-black">Tap to take photo</span>
+            <span className="text-xs font-semibold text-gray-500 px-8 text-center">Show the parcel and its label clearly, at the customer's door</span>
+          </button>
+        )}
+
+        {previewUrl && !isUploading && (
+          <button
+            type="button"
+            onClick={takePhoto}
+            className="w-full py-3 mb-4 rounded-2xl bg-gray-100 text-gray-700 text-xs font-black uppercase tracking-widest flex items-center justify-center gap-2"
+          >
+            <RefreshCw className="w-4 h-4" /> Retake
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => onDone(photoUrl)}
+          disabled={!photoUrl || isUploading}
+          className="w-full py-4 rounded-2xl bg-emerald-600 text-white text-sm font-black uppercase tracking-widest disabled:bg-gray-300 disabled:cursor-not-allowed"
+        >
+          Continue
+        </button>
+      </motion.div>
+    </div>
+  );
+};
+
 export const DeliveryVerificationModal = ({ order, onComplete, onClose }) => {
   const alreadyVerified = !!order?.deliveryVerification?.dropOtp?.verified;
   const paymentMethod = (
@@ -477,27 +589,40 @@ export const DeliveryVerificationModal = ({ order, onComplete, onClose }) => {
   ).toLowerCase();
   const isCod = ['cash', 'cod', 'cash_on_delivery', 'razorpay_qr'].includes(paymentMethod);
 
-  // Determine initial step: skip OTP if already verified
-  const [step, setStep] = useState(() => {
-    if (alreadyVerified) {
-      return isCod ? 'payment' : 'complete';
-    }
-    return 'otp';
-  });
+  // Steps: OTP → parcel photo → payment (COD) or complete. Skip OTP if already verified.
+  const [step, setStep] = useState(() => (alreadyVerified ? 'photo' : 'otp'));
   const [verifiedOtp, setVerifiedOtp] = useState(alreadyVerified ? (order.deliveryVerification.dropOtp.code || '') : '');
+  const [parcelPhotoUrl, setParcelPhotoUrl] = useState(null);
+  // Admin can turn the parcel photo off; until we know, ask for it.
+  const [requirePhoto, setRequirePhoto] = useState(true);
+
+  useEffect(() => {
+    let alive = true;
+    deliveryAPI.getCashLimit()
+      .then((res) => {
+        const data = res?.data?.data ?? res?.data ?? {};
+        if (alive && data.requireDeliveryPhoto === false) setRequirePhoto(false);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, []);
+
+  const goToPayment = useCallback((photoUrl) => {
+    setParcelPhotoUrl(photoUrl || null);
+    // COD → show payment panel, Online → show complete button
+    setStep(isCod ? 'payment' : 'complete');
+  }, [isCod]);
+
+  useEffect(() => {
+    if (step === 'photo' && !requirePhoto) goToPayment(null);
+  }, [step, requirePhoto, goToPayment]);
 
   const handleOtpVerified = (otpValue) => {
     setVerifiedOtp(otpValue);
-    // After OTP is verified: COD → show payment panel, Online → show complete button
-    setStep(isCod ? 'payment' : 'complete');
+    setStep('photo');
   };
 
-  // If OTP was already verified on mount and it's a non-COD order, auto-complete
-  useEffect(() => {
-    if (step === 'complete' && !isCod) {
-      onComplete(verifiedOtp);
-    }
-  }, []); // only on mount
+  const finish = (otpValue) => onComplete(otpValue, parcelPhotoUrl);
 
   if (!order) return null;
 
@@ -511,12 +636,20 @@ export const DeliveryVerificationModal = ({ order, onComplete, onClose }) => {
           onClose={onClose || (() => {})} 
         />
       )}
+      {step === 'photo' && requirePhoto && (
+        <ParcelPhotoModal
+          key="photo-modal"
+          order={order}
+          onDone={goToPayment}
+          onClose={onClose || (() => {})}
+        />
+      )}
       {step === 'payment' && (
         <PaymentModal 
           key="payment-modal" 
           order={order} 
           otpString={verifiedOtp} 
-          onComplete={onComplete} 
+          onComplete={finish} 
           onClose={onClose || (() => {})} 
         />
       )}
@@ -545,7 +678,7 @@ export const DeliveryVerificationModal = ({ order, onComplete, onClose }) => {
                 label="Slide to Complete Delivery" 
                 successLabel="Delivered! ✓"
                 onConfirm={async () => {
-                  await onComplete(verifiedOtp);
+                  await finish(verifiedOtp);
                 }}
                 color="bg-emerald-600"
               />

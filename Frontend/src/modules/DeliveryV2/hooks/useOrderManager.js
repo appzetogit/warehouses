@@ -178,7 +178,7 @@ export const useOrderManager = () => {
   /**
    * Finalize Delivery with OTP Check
    */
-  const completeDelivery = async (otp) => {
+  const completeDelivery = async (otp, deliveryPhotoUrl = null) => {
     const orderId = canonicalOrderId(activeOrder);
     try {
       // 1. Verify OTP first
@@ -188,7 +188,7 @@ export const useOrderManager = () => {
         let finalOrder = verifyRes.data?.data?.order || activeOrder;
         
         // 2. Mark as complete
-        const completeRes = await deliveryAPI.completeDelivery(orderId, { otp, rating: 5 });
+        const completeRes = await deliveryAPI.completeDelivery(orderId, { otp, rating: 5, ...(deliveryPhotoUrl ? { deliveryPhotoUrl } : {}) });
         if (completeRes.data?.success && completeRes.data?.data?.order) {
           finalOrder = completeRes.data.data.order;
         } else {

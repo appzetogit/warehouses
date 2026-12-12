@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { IndianRupee, Loader2, Wallet } from "lucide-react"
+import { Camera, IndianRupee, Loader2, Wallet } from "lucide-react"
 import { adminAPI } from "@store/api"
 import { toast } from "sonner"
 const debugLog = (...args) => {}
@@ -15,6 +15,8 @@ export default function DeliveryCashLimit() {
   const [deliveryWithdrawalLimit, setDeliveryWithdrawalLimit] = useState("")
   const [withdrawalMaxPercent, setWithdrawalMaxPercent] = useState("")
   const [savingMaxPercent, setSavingMaxPercent] = useState(false)
+  const [requireDeliveryPhoto, setRequireDeliveryPhoto] = useState(true)
+  const [savingPhoto, setSavingPhoto] = useState(false)
   const isMountedRef = useRef(true)
 
   const fetchLimit = useCallback(async ({ silent = false } = {}) => {
@@ -30,6 +32,7 @@ export default function DeliveryCashLimit() {
       setDeliveryCashLimit(limit !== undefined && limit !== null ? String(limit) : "")
       setDeliveryWithdrawalLimit(wl !== undefined && wl !== null ? String(wl) : "100")
       setWithdrawalMaxPercent(String(data.deliveryWithdrawalMaxPercent ?? 10))
+      setRequireDeliveryPhoto(data.requireDeliveryPhoto !== false)
     } catch (error) {
       debugError("Error fetching delivery cash limit:", error)
       if (!isMountedRef.current) return
@@ -137,6 +140,23 @@ export default function DeliveryCashLimit() {
       toast.error(error.response?.data?.message || "Failed to update max withdrawal per request")
     } finally {
       setSavingMaxPercent(false)
+    }
+  }
+
+  const toggleDeliveryPhoto = async () => {
+    const next = !requireDeliveryPhoto
+    try {
+      setSavingPhoto(true)
+      // Only this field: the server leaves the other settings as they are.
+      const response = await adminAPI.updateDeliveryCashLimit({ requireDeliveryPhoto: next })
+      const saved = response?.data?.data?.requireDeliveryPhoto ?? next
+      setRequireDeliveryPhoto(saved !== false)
+      toast.success(saved !== false ? "Parcel photo is now required at handover" : "Parcel photo is no longer required")
+    } catch (error) {
+      debugError("Error saving parcel photo setting:", error)
+      toast.error(error.response?.data?.message || "Failed to update the parcel photo setting")
+    } finally {
+      setSavingPhoto(false)
     }
   }
 
@@ -286,6 +306,37 @@ export default function DeliveryCashLimit() {
                     {savingMaxPercent && <Loader2 className="w-4 h-4 animate-spin" />}
                     Save
                   </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-lg mt-6">
+            <div className="flex items-start gap-3">
+              <Camera className="w-5 h-5 text-emerald-700 mt-0.5" />
+              <div className="flex-1">
+                <div className="flex items-center justify-between gap-4">
+                  <span id="require-delivery-photo-label" className="font-semibold text-emerald-900">
+                    Require parcel photo at handover
+                  </span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={requireDeliveryPhoto}
+                    aria-labelledby="require-delivery-photo-label"
+                    onClick={toggleDeliveryPhoto}
+                    disabled={loading || savingPhoto}
+                    className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 ${requireDeliveryPhoto ? "bg-emerald-600" : "bg-slate-300"}`}
+                  >
+                    <span
+                      className={`inline-block h-5 w-5 rounded-full bg-white shadow transition-transform ${requireDeliveryPhoto ? "translate-x-5" : "translate-x-0.5"}`}
+                    />
+                  </button>
+                </div>
+                <div className="text-sm text-emerald-800/80 mt-1">
+                  When on, the delivery partner must take a photo of the parcel after the customer's OTP and
+                  before completing the delivery. The photo shows in the order details for admin, seller and
+                  customer.
                 </div>
               </div>
             </div>

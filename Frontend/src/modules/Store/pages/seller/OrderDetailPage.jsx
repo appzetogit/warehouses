@@ -21,6 +21,7 @@ import {
   X,
   Truck,
   ExternalLink,
+  Camera,
 } from "lucide-react"
 import { sellerAPI } from "@store/api"
 import { toast } from "sonner"
@@ -469,6 +470,28 @@ export default function OrderDetailPage({
             </div>
           )}
         </div>
+        )}
+
+        {/* Parcel photo the rider took before handing it over */}
+        {order?.deliveryState?.deliveryPhotoUrl && (
+          <div className="bg-white rounded-3xl p-5 border border-gray-100 shadow-sm shadow-gray-100/50">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="w-10 h-10 bg-emerald-50 rounded-2xl flex items-center justify-center">
+                <Camera className="w-5 h-5 text-emerald-600" />
+              </div>
+              <div>
+                <h3 className="text-sm font-black text-gray-900">Parcel photo at delivery</h3>
+                {order.deliveryState.deliveryPhotoAt && (
+                  <p className="text-[11px] text-gray-500">
+                    {new Date(order.deliveryState.deliveryPhotoAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                  </p>
+                )}
+              </div>
+            </div>
+            <a href={order.deliveryState.deliveryPhotoUrl} target="_blank" rel="noopener noreferrer" className="block rounded-2xl overflow-hidden bg-gray-100">
+              <img src={order.deliveryState.deliveryPhotoUrl} alt="Parcel at delivery" className="w-full max-h-72 object-cover" loading="lazy" />
+            </a>
+          </div>
         )}
 
         {/* Order Items */}

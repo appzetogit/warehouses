@@ -176,17 +176,32 @@ test('the seller packs it, a rider delivers it with the handover OTP', async () 
 
     ok(await call('PATCH', `/delivery/orders/${order}/accept`, { as: rider }), 'rider accepts');
     ok(await call('PATCH', `/delivery/orders/${order}/reached-pickup`, { as: rider }), 'reached pickup');
-    ok(await call('PATCH', `/delivery/orders/${order}/confirm-pickup`, { as: rider, body: {} }), 'picked up');
+    ok(await call('PATCH', `/delivery/orders/${order}/confirm-pickup`, { as: rider, body: { billImageUrl: '/uploads/delivery/bills/bill-1.webp' } }), 'picked up');
+    assert.equal((await orderDoc(order)).deliveryState.billImageUrl, '/uploads/delivery/bills/bill-1.webp', 'the bill photo is kept');
     ok(await call('PATCH', `/delivery/orders/${order}/reached-drop`, { as: rider }), 'reached drop');
 
     const otp = ok(await call('GET', `/orders/${order}/drop-otp`, { as: customer }), 'customer reads OTP');
     const code = otp?.otp || otp?.handoverOtp || otp?.dropOtp;
     assert.ok(code, `an OTP for the customer: ${JSON.stringify(otp)}`);
     ok(await call('POST', `/delivery/orders/${order}/verify-drop-otp`, { as: rider, body: { otp: String(code) } }), 'rider verifies OTP');
-    ok(await call('PATCH', `/delivery/orders/${order}/complete`, { as: rider, body: {} }), 'rider completes');
+    // Proof of delivery: no parcel photo, no completion.
+    const noPhoto = await call('PATCH', `/delivery/orders/${order}/complete`, { as: rider, body: {} });
+    assert.equal(noPhoto.status, 400, 'completing without a parcel photo is refused');
+    assert.match(noPhoto.body?.message || '', /photo of the parcel/i);
+    const foreign = await call('PATCH', `/delivery/orders/${order}/complete`, { as: rider, body: { deliveryPhotoUrl: 'https://example.com/cat.jpg' } });
+    assert.equal(foreign.status, 400, 'a photo from another site does not count');
+    const shortcut = await call('PATCH', `/delivery/orders/${order}/status`, { as: rider, body: { orderStatus: 'delivered' } });
+    assert.equal(shortcut.status, 400, 'the generic status route cannot skip the handover checks');
+
+    const photo = '/uploads/delivery/handover/parcel-1.webp';
+    ok(await call('PATCH', `/delivery/orders/${order}/complete`, { as: rider, body: { deliveryPhotoUrl: photo } }), 'rider completes');
 
     const done = ok(await call('GET', `/orders/${order}`, { as: customer }), 'customer reads order');
     assert.equal((done.order || done).orderStatus, 'delivered');
+    assert.equal((done.order || done).deliveryState?.deliveryPhotoUrl, photo, 'the customer sees the parcel photo');
+    assert.ok((done.order || done).deliveryState?.deliveryPhotoAt, 'with the time it was taken');
+    const forSeller = ok(await call('GET', `/seller/orders/${order}`, { as: seller }), 'seller reads order');
+    assert.equal((forSeller.order || forSeller).deliveryState?.deliveryPhotoUrl, photo, 'the seller sees it too');
 });
 
 const stockOf = async () => (await ids.db.collection('products').findOne({ _id: ids.product })).stock.quick;

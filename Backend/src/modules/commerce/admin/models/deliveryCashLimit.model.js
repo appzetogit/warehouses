@@ -6,6 +6,8 @@ const deliveryCashLimitSchema = new mongoose.Schema(
         deliveryWithdrawalLimit: { type: Number, default: 100, min: 0 },
         /** Most a rider may withdraw in one request, as a % of the current wallet balance. */
         deliveryWithdrawalMaxPercent: { type: Number, default: 10, min: 1, max: 100 },
+        /** Rider must photograph the parcel before completing a delivery. */
+        requireDeliveryPhoto: { type: Boolean, default: true },
         isActive: { type: Boolean, default: true, index: true }
     },
     { collection: 'delivery_cash_limits', timestamps: true }

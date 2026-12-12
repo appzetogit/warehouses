@@ -19,7 +19,8 @@ import {
   Loader2,
   Star,
   Store,
-  FileText
+  FileText,
+  Camera
 } from "lucide-react"
 import AnimatedPage from "@store/components/user/AnimatedPage"
 import CompletePaymentCard from "@store/components/user/CompletePaymentCard"
@@ -1540,6 +1541,23 @@ export default function OrderTracking() {
               </div>
               <ChevronRight className="w-4 h-4 text-gray-400" />
             </div>
+          </div>
+        )}
+
+        {isDeliveredOrder && order?.deliveryState?.deliveryPhotoUrl && (
+          <div className="bg-white dark:bg-zinc-900 rounded-3xl p-5 shadow-sm border border-gray-100 dark:border-zinc-800">
+            <div className="flex items-center gap-2 mb-3">
+              <Camera className="w-4 h-4 text-emerald-600" />
+              <h3 className="font-bold text-gray-900 dark:text-white text-sm">Delivered: photo of your parcel</h3>
+            </div>
+            <a href={order.deliveryState.deliveryPhotoUrl} target="_blank" rel="noopener noreferrer" className="block rounded-2xl overflow-hidden bg-gray-100 dark:bg-zinc-800">
+              <img src={order.deliveryState.deliveryPhotoUrl} alt="Your parcel at delivery" className="w-full max-h-72 object-cover" loading="lazy" />
+            </a>
+            {order.deliveryState.deliveryPhotoAt && (
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
+                Taken by the delivery partner on {new Date(order.deliveryState.deliveryPhotoAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+              </p>
+            )}
           </div>
         )}
 
