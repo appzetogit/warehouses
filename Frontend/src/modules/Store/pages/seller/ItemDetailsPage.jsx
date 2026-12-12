@@ -46,11 +46,16 @@ const debugError = (...args) => {}
 
 
 const getUploadErrorMessage = (error, fileName = "image") => {
-  const message =
-    error?.response?.data?.message ||
-    error?.response?.data?.error ||
-    error?.message ||
-    "Please try again."
+  const timedOut = error?.code === "ECONNABORTED" || /timeout/i.test(String(error?.message || ""))
+  const offline = !error?.response && (error?.code === "ERR_NETWORK" || /network/i.test(String(error?.message || "")))
+  const message = timedOut
+    ? "the upload took too long. Check your internet and try again."
+    : offline
+      ? "no internet connection. Check your internet and try again."
+      : error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        "Please try again."
   return `Failed to upload ${fileName}: ${message}`
 }
 
@@ -65,14 +70,9 @@ const fullItemVariants = (item = {}) =>
 
 /** Uploads one product/variant photo for the seller; resolves to its URL. */
 const uploadSellerImage = async (file) => {
-  let res
-  try {
-    res = await uploadAPI.uploadMedia(file, { folder: "sellers/products" })
-  } catch (folderUploadError) {
-    // Fallback: retry without folder in case provider/account rejects custom folder.
-    debugWarn(`Retrying upload without folder for ${file?.name}:`, folderUploadError)
-    res = await uploadAPI.uploadMedia(file)
-  }
+  // No retry without a folder: uploadMedia refuses that before sending, so the
+  // retry only replaced the real error with "Folder is required for upload".
+  const res = await uploadAPI.uploadMedia(file, { folder: "sellers/products" })
   const url = res?.data?.data?.url || res?.data?.url
   if (!url) throw new Error("Failed to get uploaded image URL")
   return url

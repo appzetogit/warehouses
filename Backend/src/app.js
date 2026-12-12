@@ -46,6 +46,12 @@ app.use(helmet({
 }));
 app.use(cors());
 app.use(morgan('dev'));
+// The delivery app sends its profile photo as base64 inside JSON. The service
+// allows 8 MB, which is about 11 MB once base64-encoded, but the default
+// 100 KB JSON limit below refused nearly every real photo with "request entity
+// too large". Only this route gets the bigger limit; the body it parses here
+// is left alone by the general parser.
+app.use('/api/v1/delivery/profile/photo-base64', express.json({ limit: '12mb' }));
 app.use(express.json({
     verify: (req, res, buf) => {
         // ✅ Store rawBody for signature verification (Razorpay Webhooks)
